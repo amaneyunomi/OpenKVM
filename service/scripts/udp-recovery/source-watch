@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Report a single-queue source NIC stopping during QEMU final migration."""
+import os
+from pathlib import Path
+import platform
+import re
+import select
+import subprocess
+import sys
+from uuid import UUID
+
+
+def watch(migration, vm):
+    if str(UUID(migration)) != migration or str(UUID(vm)) != vm:
+        raise ValueError("noncanonical UUID")
+    reader = Path(__file__).with_name("watch-rx")
+    if not reader.is_file() or platform.machine() != "x86_64":
+        return
+    pid = int(Path(f"/run/libvirt/qemu/openkvm-{vm}.pid").read_text())
+    lifetime = os.pidfd_open(pid)
+    proc = Path(f"/proc/{pid}")
+    emulator = Path("/usr/bin/qemu-system-x86_64")
+    if not emulator.samefile(proc / "exe"):
+        return
+    version = subprocess.check_output([emulator, "--version"], text=True, timeout=3)
+    if not re.match(r"QEMU emulator version 10\.2\.1(?:\s|$)", version):
+        return
+    argv = (proc / "cmdline").read_bytes().split(b"\0")
+    if argv.count(b"-uuid") != 1 or argv[argv.index(b"-uuid") + 1] != vm.encode():
+        return
+    if argv.count(b"-netdev") != 1:
+        return
+    fds = {fd.name: os.readlink(fd) for fd in (proc / "fd").iterdir()}
+    taps = [fd for fd, path in fds.items() if path == "/dev/net/tun"]
+    vhosts = [fd for fd, path in fds.items() if path == "/dev/vhost-net"]
+    if len(taps) != 1 or len(vhosts) != 1:
+        return
+    info = (proc / "fdinfo" / taps[0]).read_text()
+    tap = re.search(r"^iff:\s*([\w.-]+)$", info, re.MULTILINE)
+    if not tap:
+        return
+    port = subprocess.check_output(["ovs-vsctl", "--timeout=2", "--if-exists", "get",
+                                   "Interface", tap[1], "external_ids:iface-id"], text=True)
+    if port.strip().strip('"') != vm:
+        return
+
+    if select.select([sys.stdin, lifetime], [], [], 0)[0]:
+        return
+    os.set_inheritable(lifetime, True)
+    os.execv(reader, [reader, str(pid), vhosts[0], str(lifetime), migration, vm, tap[1]])
+
+
+if __name__ == "__main__":
+    watch(*sys.argv[1:])

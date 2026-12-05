@@ -1,0 +1,25 @@
+services:
+  api:
+    cap_add: [NET_ADMIN]
+    environment:
+      OPENKVM_OVN_NB_DB: ${OPENKVM_OVN_NB_DB:-unix:/run/ovn/ovnnb_db.sock}
+      OPENKVM_OVN_SB_DB: ${OPENKVM_OVN_SB_DB:-unix:/run/ovn/ovnsb_db.sock}
+      OPENKVM_FLOATING_POOL: ${OPENKVM_FLOATING_POOL:-}
+      OPENKVM_EXTERNAL_GATEWAY: ${OPENKVM_EXTERNAL_GATEWAY:-}
+      OPENKVM_EXTERNAL_PHYSNET: ${OPENKVM_EXTERNAL_PHYSNET:-}
+      OPENKVM_GATEWAY_CHASSIS: ${OPENKVM_GATEWAY_CHASSIS:-}
+      OPENKVM_GATEWAY_UPLINKS: ${OPENKVM_GATEWAY_UPLINKS:-}
+      OPENKVM_ROUTER_UPLINK_RESERVE: ${OPENKVM_ROUTER_UPLINK_RESERVE:-}
+      OPENKVM_OVN_MIGRATION_MULTIFD: ${OPENKVM_OVN_MIGRATION_MULTIFD:-false}
+      OPENKVM_OVN_UDP_RECOVERY: ${OPENKVM_OVN_UDP_RECOVERY:-false}
+    volumes:
+      - type: bind
+        source: /run/ovn
+        target: /run/ovn
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /run/openvswitch
+        target: /run/openvswitch
+        read_only: true
+        bind: {create_host_path: false}

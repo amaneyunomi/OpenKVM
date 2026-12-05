@@ -1,0 +1,39 @@
+# Local IDE and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Go binaries, test output and release artifacts
+/openkvm
+/openkvm.exe
+/openkvm-migrate
+/openkvm-migrate.exe
+/dist/
+coverage.out
+*.test
+*.test.exe
+/service/openkvm
+/service/openkvm.exe
+/service/openkvm-migrate
+/service/openkvm-migrate.exe
+
+# Runtime metadata, VM disks and local packet captures
+/data/
+/service/data/
+openkvm.db
+*.qcow2
+*.pcap
+*.pcapng
+
+# Local credentials and deployment overrides
+.env
+.env.*
+!.env.example
+/openkvm.json
+/service/openkvm.json
+/deploy/ssh/
+/deploy/tls/
+/deploy/openkvm.json
+/deploy/config/
+/deploy/compose.override.yaml

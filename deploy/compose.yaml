@@ -1,0 +1,98 @@
+name: openkvm
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    network_mode: none
+    environment:
+      POSTGRES_DB: openkvm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      OPENKVM_DB_PASSWORD: ${OPENKVM_DB_PASSWORD:?set OPENKVM_DB_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - pgsocket:/var/run/postgresql
+      - type: bind
+        source: ./postgres-bootstrap.sql
+        target: /docker-entrypoint-initdb.d/10-openkvm.sql
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../service/init.sql
+        target: /opt/openkvm/init.sql
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      # The temporary initialization server only listens on a Unix socket.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U postgres -d openkvm && PGPASSWORD=\"$$OPENKVM_DB_PASSWORD\" psql -XAtq -U openkvm -d openkvm -c 'SELECT max(version) FROM openkvm.schema_versions' | grep -qx 3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: service
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 1m
+    network_mode: host
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      OPENKVM_LISTEN: 127.0.0.1:${OPENKVM_API_PORT:-8080}
+      OPENKVM_DATA_DIR: ${OPENKVM_DATA_DIR:-/var/lib/openkvm}
+      OPENKVM_DATABASE_URL: postgresql://openkvm@/openkvm?host=/var/run/postgresql&sslmode=disable
+      PGPASSWORD: ${OPENKVM_DB_PASSWORD:?set OPENKVM_DB_PASSWORD in .env}
+      OPENKVM_ADMIN_USERNAME: ${OPENKVM_ADMIN_USERNAME:-}
+      OPENKVM_ADMIN_PASSWORD: ${OPENKVM_ADMIN_PASSWORD:-}
+    volumes:
+      - pgsocket:/var/run/postgresql:ro
+      - ./config:/etc/openkvm
+      - type: bind
+        source: ${OPENKVM_DATA_DIR:-/var/lib/openkvm}
+        target: ${OPENKVM_DATA_DIR:-/var/lib/openkvm}
+        bind: {create_host_path: false}
+      - type: bind
+        source: /run/libvirt
+        target: /run/libvirt
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "http://127.0.0.1:${OPENKVM_API_PORT:-8080}/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      api: {condition: service_healthy}
+    env_file: ./web.env
+    volumes:
+      - ./tls:/etc/nginx/openkvm-tls:ro
+    tmpfs:
+      - /run/openkvm-tls:mode=0700
+    environment:
+      OPENKVM_WEB_BIND_ADDRESS: ${OPENKVM_WEB_BIND_ADDRESS:-127.0.0.1}
+      OPENKVM_WEB_PORT: ${OPENKVM_WEB_PORT:-8088}
+      OPENKVM_API_PORT: ${OPENKVM_API_PORT:-8080}
+      NGINX_ENVSUBST_FILTER: ^OPENKVM_
+    healthcheck:
+      test: ["CMD-SHELL", "scheme=http; if [ -n \"$$OPENKVM_WEB_CERT_URL\" ]; then scheme=https; fi; curl --noproxy '*' -kfsS --max-time 3 \"$$scheme://127.0.0.1:$$OPENKVM_WEB_PORT/healthz\" >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  pgdata:
+  pgsocket:

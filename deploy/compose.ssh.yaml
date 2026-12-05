@@ -1,0 +1,8 @@
+services:
+  api:
+    volumes:
+      - type: bind
+        source: ${OPENKVM_SSH_DIR:?set OPENKVM_SSH_DIR to the dedicated SSH configuration directory}
+        target: /root/.ssh
+        read_only: true
+        bind: {create_host_path: false}

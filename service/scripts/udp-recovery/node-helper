@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Manage the private IFB used by one OpenKVM live migration."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import socket
+import struct
+import subprocess
+import sys
+import time
+from uuid import UUID
+
+
+def run(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+operation, migration, vm = sys.argv[1:]
+if str(UUID(migration)) != migration or str(UUID(vm)) != vm:
+    raise ValueError("noncanonical UUID")
+suffix = migration.replace("-", "")[:13]
+tap, queue = "ok" + suffix, "oq" + suffix
+owner = "openkvm-udp-" + migration
+queue_mac = "02:" + ":".join(UUID(migration).hex[i:i+2] for i in range(0, 10, 2))
+obj = Path(__file__).with_name("pacing.bpf.o")
+links = Path("/sys/class/net")
+directory = Path("/run/openkvm-udp-recovery")
+directory.mkdir(mode=0o700, exist_ok=True)
+lock = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+marker = directory / migration
+
+
+def owned():
+    alias = (links / queue / "ifalias").read_text().strip()
+    return (links / queue / "address").read_text().strip() == queue_mac and alias in ("", owner)
+
+
+def put_ready(sock, table, index):
+    # A single NFT_MSG_NEWSETELEM, wrapped in an atomic nftables batch.
+    # Netlink headers and iface_index use native byte order. nfgenmsg's
+    # resource ID is big endian. Attribute IDs are from linux/nf_tables.h.
+    nested = 1 << 15
+    nft_subsystem = 10
+    def attr(kind, data):
+        size = 4 + len(data)
+        return struct.pack("=HH", size, kind) + data + bytes(-size % 4)
+
+    def msg(kind, flags, seq, family, subsystem, data=b""):
+        body = struct.pack("!BBH", family, 0, subsystem) + data
+        return struct.pack("=IHHII", 16 + len(body), kind, flags, seq, 0) + body
+
+    value = attr(1, struct.pack("=I", index))
+    elements = attr(nested | 1, attr(nested | 1, value))
+    data = attr(1, table.encode() + b"\0") + attr(2, b"ready\0") + attr(nested | 3, elements)
+    request, ack, create = 1, 4, 0x400
+    batch = msg(16, request, 1, 0, nft_subsystem)
+    batch += msg(nft_subsystem << 8 | 12, request | ack | create, 2, 5, 0, data)
+    batch += msg(17, request, 3, 0, nft_subsystem)
+    sock.sendto(batch, (0, 0))
+    while True:
+        reply = sock.recv(65536)
+        while len(reply) >= 20:
+            size, kind, _, seq, _ = struct.unpack_from("=IHHII", reply)
+            if not 20 <= size <= len(reply):
+                raise ValueError("malformed netfilter reply")
+            if kind == 2:  # NLMSG_ERROR with zero errno is a successful ACK
+                errno, = struct.unpack_from("=i", reply, 16)
+                if errno:
+                    raise OSError(-errno, os.strerror(-errno))
+                if seq == 2:
+                    return
+            reply = reply[(size + 3) & ~3:]
+
+
+if operation == "signal":
+    table = "openkvm_m_" + UUID(migration).hex
+    command = f'add element netdev {table} ready {{ "{tap}" }}\n'
+    # Establish the local control socket before the guest pauses. No table
+    # update is permitted without the complete command for this migration.
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 12) as sock:
+        sock.settimeout(.1)
+        sock.bind((0, 0))
+        if sys.stdin.readline() != command:
+            sys.exit(0)
+        try:
+            put_ready(sock, table, socket.if_nametoindex(tap))
+        except (OSError, ValueError):
+            subprocess.run(["nft", "-f", "-"], input=command, text=True, check=True)
+    sys.exit(0)
+
+
+if operation == "attach":
+    # Incoming QEMU creates the TAP during destination preparation.
+    for _ in range(3000):
+        if not (links / queue).exists():
+            sys.exit(0)
+        if (links / tap).exists():
+            port = run("ovs-vsctl", "--timeout=2", "--if-exists", "get",
+                       "Interface", tap, "external_ids:iface-id").strip('"')
+            if port == vm:
+                break
+        time.sleep(.01)
+    else:
+        sys.exit("incoming TAP did not appear")
+
+fcntl.flock(lock, fcntl.LOCK_EX)
+if operation == "check":
+    if not obj.is_file() or (links / queue).exists() or marker.exists():
+        sys.exit("pacing object missing or IFB name occupied")
+    run("tc", "-V")
+elif operation == "prepare":
+    run("ip", "link", "add", "name", queue, "address", queue_mac, "type", "ifb")
+    run("ip", "link", "set", "dev", queue, "alias", owner)
+    run("tc", "qdisc", "replace", "dev", queue, "root", "fq")
+    run("ip", "link", "set", "dev", queue, "up")
+elif operation == "attach":
+    if not (links / queue).exists() or not owned() or not (links / tap).exists():
+        sys.exit(0)
+    if any(q["kind"] in ("ingress", "clsact") for q in
+           json.loads(run("tc", "-j", "qdisc", "show", "dev", tap))):
+        sys.exit("preserving existing TAP traffic control")
+    marker.write_text((links / tap / "ifindex").read_text())
+    run("tc", "qdisc", "add", "dev", tap, "clsact")
+    run("tc", "filter", "add", "dev", tap, "ingress", "protocol", "ip",
+        "pref", "49611", "handle", "0x491", "bpf", "obj", str(obj),
+        "sec", "classifier", "classid", "1:1", "action", "mirred",
+        "egress", "redirect", "dev", queue)
+elif operation == "clean":
+    if (links / queue).exists() and not owned():
+        sys.exit("IFB ownership mismatch")
+    if marker.exists() and (links / tap).exists() and (
+            marker.read_text() == (links / tap / "ifindex").read_text()):
+        qdiscs = json.loads(run("tc", "-j", "qdisc", "show", "dev", tap))
+        if any(q["kind"] == "clsact" for q in qdiscs):
+            filters = json.loads(run("tc", "-j", "filter", "show", "dev", tap, "ingress"))
+            if any(r.get("pref") == 49611 and r.get("kind") == "bpf" and
+                   str(r.get("options", {}).get("handle")) in ("0x491", "1169")
+                   for r in filters):
+                run("tc", "filter", "del", "dev", tap, "ingress", "protocol",
+                    "ip", "pref", "49611", "handle", "0x491", "bpf")
+            if all(not json.loads(run("tc", "-j", "filter", "show", "dev", tap, side))
+                   for side in ("ingress", "egress")):
+                run("tc", "qdisc", "del", "dev", tap, "clsact")
+    if (links / queue).exists():
+        run("ip", "link", "del", "dev", queue)
+    marker.unlink(missing_ok=True)
+else:
+    sys.exit("unknown operation")

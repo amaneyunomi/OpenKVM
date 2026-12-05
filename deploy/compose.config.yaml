@@ -1,0 +1,9 @@
+services:
+  api:
+    command: ["-c", "/etc/openkvm/openkvm.json"]
+    volumes:
+      - type: bind
+        source: ./openkvm.json
+        target: /etc/openkvm/openkvm.json
+        read_only: true
+        bind: {create_host_path: false}

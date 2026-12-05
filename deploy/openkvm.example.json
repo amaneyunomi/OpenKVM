@@ -1,0 +1,7 @@
+{
+  "admin_username": "admin",
+  "admin_password": "admin",
+  "listen": "127.0.0.1:8080",
+  "data_dir": "/var/lib/openkvm",
+  "database_url": "postgresql://openkvm@/openkvm?host=/var/run/postgresql&sslmode=disable"
+}

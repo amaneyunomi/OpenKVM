@@ -1,0 +1,32 @@
+#!/bin/sh
+# Sourced by the official Nginx entrypoint before template substitution.
+export OPENKVM_WEB_SSL=
+export OPENKVM_WEB_TLS_DIRECTIVES=
+if [ -n "${OPENKVM_WEB_CERT_URL:-}" ] || [ -n "${OPENKVM_WEB_KEY_URL:-}" ]; then
+    if [ -z "${OPENKVM_WEB_CERT_URL:-}" ] || [ -z "${OPENKVM_WEB_KEY_URL:-}" ]; then
+        echo "Set both OPENKVM_WEB_CERT_URL and OPENKVM_WEB_KEY_URL to enable HTTPS." >&2
+        exit 1
+    fi
+    fetch_pem() {
+        case "$1" in
+            https://*|file:///*) ;;
+            *) echo "Expected an https:// or absolute file:/// URL for $2." >&2; return 1 ;;
+        esac
+        curl --disable --fail --silent --location --globoff --proto '=https,file' \
+            --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+            --output "/run/openkvm-tls/$2" -- "$1" || {
+                echo "Unable to load $2 from the configured URL." >&2
+                return 1
+            }
+    }
+    (
+        umask 077
+        mkdir -p /run/openkvm-tls &&
+        fetch_pem "$OPENKVM_WEB_CERT_URL" fullchain.pem &&
+        fetch_pem "$OPENKVM_WEB_KEY_URL" privkey.pem
+    ) || exit 1
+    export OPENKVM_WEB_SSL=' ssl'
+    export OPENKVM_WEB_TLS_DIRECTIVES='ssl_certificate /run/openkvm-tls/fullchain.pem;
+    ssl_certificate_key /run/openkvm-tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;'
+fi
