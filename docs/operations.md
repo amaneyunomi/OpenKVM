@@ -1,6 +1,55 @@
 # OpenKVM 运维指南
 
-本文包含直接部署 Go 后端、使用 API 启动第一台虚拟机，以及配置多节点网络和迁移的操作示例。使用 Docker Compose 安装管理台、API 和 PostgreSQL 的步骤见[Compose 部署手册](../deploy/README.md#首次启动)，配置管理台证书见[前端 HTTPS 部署](../deploy/README.md#配置前端-https-证书)。
+推荐用 systemd 在本机部署管理台、API 和 PostgreSQL。下文介绍安装、启动第一台虚拟机、多节点网络和迁移。容器安装步骤见[Compose 部署手册](../deploy/README.md#首次启动)，容器管理台的证书配置见[前端 HTTPS 部署](../deploy/README.md#配置前端-https-证书)。
+
+## systemd 一键部署
+
+在新宿主机的仓库根目录执行 `sudo bash deploy/install-systemd.sh`。需要 amd64、可用的 `/dev/kvm`、systemd 和 APT。脚本安装 QEMU/libvirt、Nginx 和 PostgreSQL 18，通过 SHA-256 校验指定版本的 Go 和 Node.js，然后从当前源码构建。发行版仓库没有 PostgreSQL 18 时，脚本使用 `postgresql-common` 提供的签名密钥添加 PGDG 软件源。
+
+Web 和 API 默认分别监听 `127.0.0.1:8088` 与 `127.0.0.1:8080`。首次安装可指定空闲端口，例如：
+
+```sh
+sudo env OPENKVM_WEB_PORT=18088 OPENKVM_API_PORT=18080 bash deploy/install-systemd.sh
+```
+
+远程访问默认端口时，在自己的电脑运行 `ssh -L 8088:127.0.0.1:8088 用户@宿主机`，再打开 `http://127.0.0.1:8088`。初始用户名和密码均为 `admin`。
+
+| 组件 | 位置与管理方法 |
+| --- | --- |
+| 后端 | `openkvm-api.service`，配置为 `/etc/openkvm-native/openkvm.json`。改配置后执行 `sudo systemctl restart openkvm-api`。 |
+| 前端 | Nginx 从 `/opt/openkvm-native/current/web/` 提供静态文件，使用独立站点文件 `/etc/nginx/conf.d/openkvm-native.conf` 将 `/v1/` 和 `/healthz` 转发到 API。 |
+| 数据库 | 发行版的 `postgresql@18-main.service`。脚本在该集群创建专用角色和数据库 `openkvm_native`，以数据库所有者执行 `service/init.sql`。数据库连接和随机密码保存在 root 专用的 `/etc/openkvm-native/install.env` 中。 |
+| 虚拟机存储 | 镜像、种子盘、系统盘和数据卷位于 `/var/lib/openkvm-native/objects/`。备份时应同时保存数据库、磁盘和配置。 |
+
+检查开机启动状态和服务日志：
+
+```sh
+systemctl is-enabled openkvm-api nginx postgresql@18-main
+systemctl status openkvm-api nginx postgresql@18-main --no-pager
+sudo journalctl -u openkvm-api -b -n 100 --no-pager
+```
+
+需要 HTTPS 时，编辑上述 Nginx 站点，将 `listen 127.0.0.1:8088;` 改为实际管理地址与 SSL 端口（如 `listen 127.0.0.1:8443 ssl;`），在同一个 `server` 块中设置 `ssl_certificate` 和 `ssl_certificate_key` 的本机绝对路径。执行 `sudo nginx -t && sudo systemctl reload nginx`，再使用证书对应的域名访问。原生部署使用系统 Nginx；如果宿主机已有站点，新配置也会随该服务一起加载。首装 Nginx 时，发行版可能另外启用监听 80 端口的默认站点。
+
+更新源码后可在维护窗口重跑同一命令。脚本复用首次设置的端口、数据库和凭据，保留已有后端配置及 Nginx 站点文件，切换到新构建并重启 API。旧构建保存在 `/opt/openkvm-native/releases/`。从已有 Compose 或 bbolt 迁入时，先安排停机并迁移元数据和磁盘，步骤见[PostgreSQL 部署与迁移](postgresql.md)。
+
+### 卸载 systemd 部署
+
+在仓库根目录运行：
+
+```sh
+sudo bash deploy/uninstall-systemd.sh
+```
+
+脚本停止并禁用 `openkvm-api.service`，移除服务文件、前端站点和 `/opt/openkvm-native` 下的构建版本。站点配置另存于 `/etc/openkvm-native/nginx-site.saved`。数据库、管理员凭据、磁盘和构建缓存均保留，虚拟机继续由 libvirt 管理。再次运行 `sudo bash deploy/install-systemd.sh` 可恢复原站点和管理台。
+
+**永久删除本次原生部署的数据**时，先备份数据库、配置和磁盘，通过管理台或 API 删除实例、卷、快照、网络等托管资源。如果已执行默认卸载，可先重装以使用管理台清理资源。核对 `/var/lib/openkvm-native` 下的剩余文件，移走需保留的磁盘并卸载共享存储。目录树为空或仅含空目录时可执行：
+
+```sh
+sudo bash deploy/uninstall-systemd.sh --purge
+```
+
+`--purge` 删除本机 PostgreSQL 18/main 中的 `openkvm_native` 数据库和同名角色、原生部署生成的配置、空存储目录及安装器下载的 Go 和 Node.js 压缩包。检测到托管资源或磁盘文件时，脚本会退出并提示处理。两种卸载方式都保留系统 Nginx、PostgreSQL 集群、libvirt、APT 软件包及软件源，其他站点与数据库可以继续使用。
 
 ## 在 Linux 上运行
 

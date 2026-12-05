@@ -15,6 +15,35 @@ OpenKVM 是独立运行的 KVM 虚拟化管理平台。它通过 libvirt 管理 
 
 ## 部署方法
 
+### 推荐：使用 systemd 一键部署
+
+在启用了 KVM 和 systemd 的 Linux amd64 宿主机上，从仓库根目录执行以下命令。部署脚本面向 Ubuntu 24.04、26.04 和 Debian 12、13，会联网安装依赖、构建前后端、初始化 PostgreSQL 18，并配置 Go API、Nginx 和数据库开机自启。
+
+```sh
+sudo bash deploy/install-systemd.sh
+curl -fsS http://127.0.0.1:8088/healthz
+```
+
+健康检查返回 `{"status":"up"}` 后，在宿主机打开 `http://127.0.0.1:8088`，使用初始账号 `admin`、密码 `admin` 登录，在「账号与密码」中改密。首次安装时，可通过 `OPENKVM_WEB_PORT` 和 `OPENKVM_API_PORT` 指定空闲端口。远程访问、端口示例和 HTTPS 配置见[原生部署运维说明](docs/operations.md#systemd-一键部署)。
+
+#### 卸载原生部署
+
+默认卸载会移除 OpenKVM API 服务、管理台站点和构建版本，保留数据库、配置和虚拟机磁盘。重新运行部署脚本即可恢复管理台。
+
+```sh
+sudo bash deploy/uninstall-systemd.sh
+```
+
+**永久清理**会额外删除专用数据库 `openkvm_native`、同名角色、安装器生成的配置和构建缓存。先备份数据，通过管理台或 API 删除托管资源，再移走剩余磁盘文件、卸载共享存储挂载，最后执行：
+
+```sh
+sudo bash deploy/uninstall-systemd.sh --purge
+```
+
+两种方式都保留系统 Nginx、PostgreSQL 和 libvirt 软件包。[卸载说明](docs/operations.md#卸载-systemd-部署)
+
+### 备选：使用 Docker Compose 部署
+
 在已启用 KVM 的 Linux amd64 宿主机上安装 Docker Compose 和 libvirt，确认 `virsh -c qemu:///system nodeinfo` 能返回节点信息。从仓库根目录执行：
 
 ```sh

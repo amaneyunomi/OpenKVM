@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenKVM management API
+After=network.target postgresql@18-main.service
+Wants=postgresql@18-main.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/openkvm-native/install.env
+Environment=LIBGUESTFS_BACKEND=direct
+ExecStart=/opt/openkvm-native/current/bin/openkvm -c /etc/openkvm-native/openkvm.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target
