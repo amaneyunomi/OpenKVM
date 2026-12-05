@@ -71,4 +71,4 @@ go -C service build -trimpath -o ../dist/ ./cmd/openkvm ./cmd/openkvm-migrate
 (cd web && npm ci && npm run build)
 ```
 
-`dist/` 包含后端服务和数据迁移工具，`web/dist/` 包含前端静态文件。开发与测试可参阅[开发指南](docs/development.md)、[前端开发交接](docs/frontend-handoff.md)和[前端 Agent 任务书](docs/frontend-agent-handoff.md)。
+`dist/` 包含后端服务和数据迁移工具，`web/dist/` 包含前端静态文件。开发与测试可参阅[开发指南](docs/development.md)。
