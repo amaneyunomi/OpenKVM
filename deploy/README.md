@@ -87,7 +87,7 @@ docker compose -f compose.yaml -f compose.config.yaml up -d --build --wait
 
 更改 `admin_username` 或 `admin_password` 后，重建 API 容器会对原管理员账号应用新值并撤销其旧会话。首次从旧版升级时匹配原有的 `admin` 管理员。相同配置重复启动时，管理台修改过的密码继续有效。
 
-已有部署应沿用原项目名、环境文件及 SSH、OVN 等覆盖文件，在原命令末尾的子命令前追加 `-f compose.config.yaml`。编辑 JSON 后用相同的 Compose 文件组合执行 `up -d --no-deps --force-recreate --wait api`，让 API 容器重新挂载并读取文件。[完整配置说明](../README.md#使用后端配置文件)
+已有部署应沿用原项目名、环境文件及 SSH、OVN 等覆盖文件，在原命令末尾的子命令前追加 `-f compose.config.yaml`。编辑 JSON 后用相同的 Compose 文件组合执行 `up -d --no-deps --force-recreate --wait api`，让 API 容器重新挂载并读取文件。[完整配置说明](../docs/operations.md#使用后端配置文件)
 
 ## 核对本机 KVM 和磁盘权限
 
@@ -399,6 +399,6 @@ docker compose up -d --build --wait
 ## 远程节点和 OVN
 
 - 注册远程节点时，在宿主机准备专用 SSH 配置目录，放入用于访问节点的私钥、已核验的 `known_hosts` 和需要的 SSH 别名。设置 `OPENKVM_SSH_DIR` 为该目录的绝对路径，私钥权限设为 `0600`。将 `COMPOSE_FILE=compose.yaml:compose.ssh.yaml` 写入 `.env` 并重新执行启动命令。通过 `docker compose exec api virsh -c 'qemu+ssh://operator@compute-b/system?no_tty=1' nodeinfo` 验证访问。
-- 启用跨宿主机网络时，先在宿主机配置 OVS 与 OVN，确认 `/run/openvswitch` 和 `/run/ovn` 中的服务套接字可用。将 `COMPOSE_FILE=compose.yaml:compose.ovn.yaml` 写入 `.env`。同时使用 SSH 时追加 `:compose.ssh.yaml`。OVN 配置把这两个目录挂载给 API，并授予 `NET_ADMIN` 以便在本地节点处理迁移时的网络规则。可在 `.env` 中进一步设置浮动 IP 地址池、网关节点和上联探测参数。[OVN 与外网配置示例](../README.md#跨宿主机项目网络)
-- 使用 `compose.ovn.yaml` 时，`.env` 中的 `OPENKVM_OVN_MIGRATION_MULTIFD` 和 `OPENKVM_OVN_UDP_RECOVERY` 分别控制并行内存传输和 UDP 恢复，两项默认均为 `false`。启用 UDP 恢复前，在参与迁移的节点上安装 TC BPF 对象和 helper。若 `local` 节点参与，在 API 容器内也要能以原路径执行 `/usr/local/lib/openkvm/udp-recovery/node-helper`、读取同目录的 `pacing.bpf.o`、写入 `/run/openkvm-udp-recovery` 并加载 TC BPF。通过本地 Compose 覆盖文件提供相应挂载和内核权限，配置就绪后设置开关并重建 API 容器。[宿主机安装步骤](../README.md#虚拟机迁移)
-- 源节点可另行安装 `source-watch`、`watch-rx` 和 `rx-stop.bpf.o`，通过源 vhost-net 的 RX 解绑提前通知目标。SSH 节点在宿主机执行。API 容器作为本地源节点时，观察程序需要看到实际的 QEMU 进程、可执行文件及相应的 libvirt PID 文件。标准 Compose 配置使用已有的 libvirt/QEMU 通知回退。控制端日志按迁移 ID 记录本次发送信号的路径。[支持条件及构建命令](../README.md#虚拟机迁移)
+- 启用跨宿主机网络时，先在宿主机配置 OVS 与 OVN，确认 `/run/openvswitch` 和 `/run/ovn` 中的服务套接字可用。将 `COMPOSE_FILE=compose.yaml:compose.ovn.yaml` 写入 `.env`。同时使用 SSH 时追加 `:compose.ssh.yaml`。OVN 配置把这两个目录挂载给 API，并授予 `NET_ADMIN` 以便在本地节点处理迁移时的网络规则。可在 `.env` 中进一步设置浮动 IP 地址池、网关节点和上联探测参数。[OVN 与外网配置示例](../docs/operations.md#跨宿主机项目网络)
+- 使用 `compose.ovn.yaml` 时，`.env` 中的 `OPENKVM_OVN_MIGRATION_MULTIFD` 和 `OPENKVM_OVN_UDP_RECOVERY` 分别控制并行内存传输和 UDP 恢复，两项默认均为 `false`。启用 UDP 恢复前，在参与迁移的节点上安装 TC BPF 对象和 helper。若 `local` 节点参与，在 API 容器内也要能以原路径执行 `/usr/local/lib/openkvm/udp-recovery/node-helper`、读取同目录的 `pacing.bpf.o`、写入 `/run/openkvm-udp-recovery` 并加载 TC BPF。通过本地 Compose 覆盖文件提供相应挂载和内核权限，配置就绪后设置开关并重建 API 容器。[宿主机安装步骤](../docs/operations.md#虚拟机迁移)
+- 源节点可另行安装 `source-watch`、`watch-rx` 和 `rx-stop.bpf.o`，通过源 vhost-net 的 RX 解绑提前通知目标。SSH 节点在宿主机执行。API 容器作为本地源节点时，观察程序需要看到实际的 QEMU 进程、可执行文件及相应的 libvirt PID 文件。标准 Compose 配置使用已有的 libvirt/QEMU 通知回退。控制端日志按迁移 ID 记录本次发送信号的路径。[支持条件及构建命令](../docs/operations.md#虚拟机迁移)

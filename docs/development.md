@@ -13,11 +13,11 @@ go vet ./...
 gofmt -l .
 ```
 
-在 Linux amd64 宿主机上运行服务需要可用的 KVM、libvirt、`virsh`、`qemu-img` 和 `genisoimage`。控制端为每台新虚拟机生成卷标为 `cidata` 的只读 NoCloud 种子盘，包含实例 ID 和主机名。若请求带有 SSH 公钥，控制端同时写入 CirrOS 读取的 JSON 元数据和 cloud-init 读取的 `user-data`。构建入口为 `go build -o openkvm ./cmd/openkvm`。开发实例可使用独立的 `OPENKVM_DATA_DIR` 和回环监听地址，管理凭据通过 JSON 的 `admin_username` 和 `admin_password` 配置，默认均为 `admin`。启动后访问 `GET /healthz` 检查 HTTP 服务，再用管理员身份查询 `GET /v1/nodes` 验证 libvirt 连接和资源采样。[部署和首次登录示例](../README.md#在-linux-上运行)
+在 Linux amd64 宿主机上运行服务需要可用的 KVM、libvirt、`virsh`、`qemu-img` 和 `genisoimage`。控制端为每台新虚拟机生成卷标为 `cidata` 的只读 NoCloud 种子盘，包含实例 ID 和主机名。若请求带有 SSH 公钥，控制端同时写入 CirrOS 读取的 JSON 元数据和 cloud-init 读取的 `user-data`。构建入口为 `go build -o openkvm ./cmd/openkvm`。开发实例可使用独立的 `OPENKVM_DATA_DIR` 和回环监听地址，管理凭据通过 JSON 的 `admin_username` 和 `admin_password` 配置，默认均为 `admin`。启动后访问 `GET /healthz` 检查 HTTP 服务，再用管理员身份查询 `GET /v1/nodes` 验证 libvirt 连接和资源采样。[部署和首次登录示例](operations.md#在-linux-上运行)
 
 从系统盘快照新建实例时，worker 按镜像的 `source_server_id` 识别快照。控制端先创建临时 qcow2 写层，再使用 `virt-customize --no-network` 在写层中清理标准 SSH 授权文件。清理成功后才发布系统盘、挂上 NoCloud 种子盘并启动。清理失败时可按实例创建失败流程重试。运行此功能需要可启动 libguestfs appliance 的内核，Compose 的 API 镜像已包含该内核和工具。
 
-两个服务入口共用 `internal/daemon.Main`。调试时可运行 `go run ./cmd/openkvm -c ./openkvm.json`。`internal/daemon/config_file.go` 解析文件，`config.go` 合并环境变量并校验，`serve` 将最终值传给存储和宿主机驱动。新增启动选项时，请同时覆盖文件显式取值和省略该字段的回归用例。[配置文件字段及优先级](../README.md#使用后端配置文件)
+两个服务入口共用 `internal/daemon.Main`。调试时可运行 `go run ./cmd/openkvm -c ./openkvm.json`。`internal/daemon/config_file.go` 解析文件，`config.go` 合并环境变量并校验，`serve` 将最终值传给存储和宿主机驱动。新增启动选项时，请同时覆盖文件显式取值和省略该字段的回归用例。[配置文件字段及优先级](operations.md#使用后端配置文件)
 
 | 配置 | 对开发环境的影响 |
 | --- | --- |
