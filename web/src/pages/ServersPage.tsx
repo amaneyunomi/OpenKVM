@@ -27,6 +27,10 @@ interface RuntimeEntry {
 }
 
 const GiB = 1024 * 1024 * 1024
+function minimumDiskGiB(image?: Resource) {
+  if (!image || image.spec.image_format === 'iso') return 1
+  return Math.max(1, Math.ceil((image.spec.virtual_size_bytes ?? image.spec.size_bytes ?? 0) / GiB))
+}
 
 export function ServersPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
@@ -275,7 +279,7 @@ export function ServersPage() {
       ) : !servers || servers.length === 0 ? (
         <EmptyState
           title="该项目下暂无虚拟机"
-          description="可先上传就绪 raw 镜像和创建网络，然后创建第一台 KVM 虚拟机。"
+          description="可先上传磁盘镜像或 ISO 并创建网络，然后创建第一台 KVM 虚拟机。"
           action={
             <button
               type="button"
@@ -488,7 +492,7 @@ function CreateServerModal({
         setSecurityGroups(readySgs)
         if (readyImages.length > 0 && !imageId) {
           setImageId(readyImages[0].id)
-          const minGiB = Math.max(1, Math.ceil((readyImages[0].spec.size_bytes ?? 0) / GiB))
+          const minGiB = minimumDiskGiB(readyImages[0])
           setDiskGiB((prev) => Math.max(prev, minGiB))
         }
         if (readyNetworks.length > 0 && !networkId) {
@@ -506,9 +510,7 @@ function CreateServerModal({
 
   const selectedImage = images.find((i) => i.id === imageId)
   const selectedNetwork = networks.find((n) => n.id === networkId)
-  const minRequiredDiskGiB = selectedImage?.spec.size_bytes
-    ? Math.max(1, Math.ceil(selectedImage.spec.size_bytes / GiB))
-    : 1
+  const minRequiredDiskGiB = minimumDiskGiB(selectedImage)
   const isOVNNetwork = selectedNetwork?.spec.network_mode === 'ovn'
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -605,7 +607,7 @@ function CreateServerModal({
                   setImageId(id)
                   const img = images.find((x) => x.id === id)
                   if (img?.spec.size_bytes) {
-                    const minG = Math.max(1, Math.ceil(img.spec.size_bytes / GiB))
+                    const minG = minimumDiskGiB(img)
                     setDiskGiB((prev) => Math.max(prev, minG))
                   }
                 }}
@@ -614,10 +616,11 @@ function CreateServerModal({
                 {images.length === 0 && <option value="">无就绪镜像</option>}
                 {images.map((img) => (
                   <option key={img.id} value={img.id}>
-                    {img.name} ({formatBytes(img.spec.size_bytes)})
+                    {img.name} ({(img.spec.image_format || 'raw').toUpperCase()}, {formatBytes(img.spec.size_bytes)})
                   </option>
                 ))}
               </select>
+              {selectedImage?.spec.image_format === 'iso' && <p className="text-muted">将在空系统盘上安装。创建后打开虚拟机详情中的 noVNC 控制台。</p>}
             </div>
 
             <div className="field">

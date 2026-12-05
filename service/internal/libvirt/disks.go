@@ -44,10 +44,21 @@ func unlink(path string) error {
 func (h *Driver) makeDisk(ctx context.Context, r domain.Resource, fromSnapshot bool) error {
 	return atomicFile(h.disk(r.ID), func(tmp string) error {
 		args := []string{"create", "-f", "qcow2"}
-		if r.Kind == domain.KindServer {
+		format := domain.DiskFormat(r.Spec.ImageFormat)
+		if r.Kind == domain.KindServer && format == "raw" {
 			args = append(args, "-F", "raw", "-b", h.ImagePath(r.Spec.ImageID))
 		}
-		_, e := h.run(ctx, nil, "qemu-img", append(args, tmp, strconv.Itoa(r.Spec.DiskGiB)+"G")...)
+		size := strconv.Itoa(r.Spec.DiskGiB) + "G"
+		if r.Kind == domain.KindServer && format != "iso" && format != "raw" {
+			if !domain.ValidDiskFormat(format) {
+				return errors.New("unsupported disk format")
+			}
+			if _, err := h.run(ctx, nil, "qemu-img", "convert", "-f", format, "-O", "qcow2", h.ImagePath(r.Spec.ImageID), tmp); err != nil {
+				return err
+			}
+			args = []string{"resize", "-f", "qcow2"}
+		}
+		_, e := h.run(ctx, nil, "qemu-img", append(args, tmp, size)...)
 		if e != nil || !fromSnapshot {
 			return e
 		}
@@ -115,7 +126,7 @@ func (h *Driver) Capture(ctx context.Context, img domain.Resource) (string, erro
 	}
 	path := h.ImagePath(img.ID)
 	if e := atomicFile(path, func(tmp string) error {
-		_, e := h.run(ctx, nil, "qemu-img", "convert", "-f", "qcow2", "-O", "raw", h.disk(img.SourceServerID), tmp)
+		_, e := h.run(ctx, nil, "qemu-img", "convert", "-f", "qcow2", "-O", domain.DiskFormat(img.Spec.ImageFormat), h.disk(img.SourceServerID), tmp)
 		return e
 	}); e != nil {
 		return "", e
@@ -130,7 +141,7 @@ func (h *Driver) Capture(ctx context.Context, img domain.Resource) (string, erro
 	if e != nil {
 		return "", e
 	}
-	if n != img.Spec.SizeBytes {
+	if domain.DiskFormat(img.Spec.ImageFormat) == "raw" && n != img.Spec.SizeBytes {
 		return "", errors.New("snapshot virtual size mismatch")
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil

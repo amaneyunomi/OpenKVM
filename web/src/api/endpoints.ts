@@ -1,6 +1,7 @@
 import { downloadBinary, request, uploadBinaryWithProgress, type UploadProgress } from './client'
 import type {
   CreateResourceRequests,
+  DiskFormat,
   GatewayDashboard,
   GatewayEvent,
   GatewayPageParams,
@@ -199,10 +200,26 @@ export const api = {
     )
   },
 
-  createSnapshot(token: string, projectId: string, serverId: string, name: string) {
+  consoleURL(projectId: string, serverId: string) {
+    const url = new URL(`${p(projectId)}/servers/${encodeURIComponent(serverId)}/console`, window.location.origin)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    return url.href
+  },
+
+  ejectISO(token: string, projectId: string, serverId: string) {
+    return request<Resource>(`${p(projectId)}/servers/${encodeURIComponent(serverId)}/installation-media`,
+      { method: 'DELETE', token })
+  },
+
+  enableConsole(token: string, projectId: string, serverId: string) {
+    return request<void>(`${p(projectId)}/servers/${encodeURIComponent(serverId)}/actions/enable-console`,
+      { method: 'POST', token })
+  },
+
+  createSnapshot(token: string, projectId: string, serverId: string, name: string, format?: DiskFormat) {
     return request<Resource>(
       `${p(projectId)}/servers/${encodeURIComponent(serverId)}/snapshots`,
-      { method: 'POST', token, json: { name } },
+      { method: 'POST', token, json: { name, image_format: format } },
     )
   },
 

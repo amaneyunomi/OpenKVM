@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -328,10 +329,25 @@ func (w *Worker) execute(ctx context.Context, r *domain.Resource, network domain
 		return d.Remove(ctx, *r)
 	case domain.OperationAttach, domain.OperationDetach:
 		return d.Reconfigure(ctx, *r)
+	case domain.OperationEjectISO:
+		next := *r
+		next.Spec.ImageID, next.Spec.ImageFormat = "", ""
+		if err := d.Reconfigure(ctx, next); err != nil {
+			return err
+		}
+		r.Spec = next.Spec
+		return nil
 	case domain.OperationSnapshot:
 		sum, e := d.Capture(ctx, *r)
 		if e == nil {
 			r.SHA256 = sum
+			if r.Spec.VirtualSizeBytes != 0 {
+				info, err := os.Stat(d.ImagePath(r.ID))
+				if err != nil {
+					return err
+				}
+				r.Spec.SizeBytes = info.Size()
+			}
 		}
 		return e
 	default:

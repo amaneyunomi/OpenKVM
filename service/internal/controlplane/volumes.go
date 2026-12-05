@@ -9,12 +9,18 @@ import (
 )
 
 func (a *App) snapshot(w http.ResponseWriter, req *http.Request) error {
-	var body struct{ Name string }
+	var body struct {
+		Name   string
+		Format string `json:"image_format"`
+	}
 	if e := decode(w, req, &body); e != nil {
 		return e
 	}
 	if !domain.ValidName(body.Name) {
 		return problem(400, "invalid snapshot name")
+	}
+	if !domain.ValidDiskFormat(body.Format) {
+		return problem(400, "unsupported snapshot image_format")
 	}
 	var img domain.Resource
 	a.hostMu.Lock()
@@ -32,6 +38,10 @@ func (a *App) snapshot(w http.ResponseWriter, req *http.Request) error {
 		}
 		img = domain.Resource{ID: domain.NewID(), Name: body.Name, ProjectID: vm.ProjectID, Kind: domain.KindImage, SourceServerID: vm.ID, Spec: domain.Spec{SizeBytes: int64(vm.Spec.DiskGiB) * domain.GiB}, Phase: domain.PhasePending, Operation: domain.OperationSnapshot, Created: time.Now().UTC()}
 		img.NodeID = vm.Owner()
+		img.Spec.ImageFormat = body.Format
+		if domain.DiskFormat(body.Format) != "raw" {
+			img.Spec.VirtualSizeBytes = img.Spec.SizeBytes
+		}
 		if img.Spec.SizeBytes > st.SharedAvailableBytes(disk) {
 			return domain.Conflict("insufficient shared disk capacity")
 		}
@@ -71,6 +81,28 @@ func (a *App) requireOffline(req *http.Request) error {
 		return problem(409, "shut down the server first")
 	}
 	return nil
+}
+
+func (a *App) ejectISO(w http.ResponseWriter, req *http.Request) error {
+	a.hostMu.Lock()
+	defer a.hostMu.Unlock()
+	if err := a.requireOffline(req); err != nil {
+		return err
+	}
+	var out domain.Resource
+	err := a.access(req, domain.KindServer, true, func(st *domain.State, vm domain.Resource) error {
+		if vm.Spec.ImageFormat != "iso" || vm.Phase != domain.PhaseReady || st.References(vm.ID) {
+			return problem(409, "an idle ISO-installed server is required")
+		}
+		vm.Operation, vm.Phase = domain.OperationEjectISO, domain.PhasePending
+		st.Resources[vm.ID], out = vm, vm
+		return nil
+	})
+	if err == nil {
+		a.jobs.Notify()
+		reply(w, 202, out)
+	}
+	return err
 }
 
 func (a *App) changeVolume(w http.ResponseWriter, req *http.Request) error {

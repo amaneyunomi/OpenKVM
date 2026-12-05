@@ -17,6 +17,15 @@ func NewID() string {
 const GiB = 1 << 30
 const DefaultFloatingIPQuota = 16
 
+// A snapshot reserves the source disk capacity throughout conversion and after
+// publication. Uploaded images reserve the length of the submitted file.
+func (r Resource) imageReservation() int64 {
+	if r.SourceServerID != "" && r.Spec.VirtualSizeBytes > 0 {
+		return r.Spec.VirtualSizeBytes
+	}
+	return r.Spec.SizeBytes
+}
+
 func (st *State) Usage(p string) (u Quota) {
 	for _, r := range st.Resources {
 		if r.ProjectID != p {
@@ -37,7 +46,7 @@ func (st *State) Usage(p string) (u Quota) {
 			u.DiskGiB += r.Spec.DiskGiB
 		case KindImage:
 			u.Images++
-			u.DiskGiB += int((r.Spec.SizeBytes + GiB - 1) / GiB)
+			u.DiskGiB += int((r.imageReservation() + GiB - 1) / GiB)
 		}
 	}
 	return

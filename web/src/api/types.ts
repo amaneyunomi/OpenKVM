@@ -117,7 +117,13 @@ export interface ServerCreateSpec {
   ssh_public_key?: string
 }
 
+export const diskFormats = ['raw', 'qcow2', 'vhdx', 'vmdk'] as const
+export type DiskFormat = typeof diskFormats[number]
+export type ImageFormat = DiskFormat | 'iso'
+
 export interface ResourceSpec extends Partial<ServerCreateSpec> {
+  image_format?: ImageFormat
+  virtual_size_bytes?: number
   network_mode?: 'ovn' | 'nat'
   size_bytes?: number
   rules?: SecurityRule[]
@@ -125,7 +131,7 @@ export interface ResourceSpec extends Partial<ServerCreateSpec> {
 
 export interface CreateResourceRequests {
   servers: { name: string; spec: ServerCreateSpec }
-  images: { name: string; spec: { size_bytes: number } }
+  images: { name: string; spec: { size_bytes: number; image_format?: ImageFormat } }
   volumes: { name: string; spec: { disk_gib: number } }
   networks: { name: string; spec?: Pick<ResourceSpec, 'network_mode'> }
   'security-groups': { name: string; spec?: Pick<ResourceSpec, 'rules'> }

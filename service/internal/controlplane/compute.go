@@ -42,7 +42,7 @@ func (a *App) action(w http.ResponseWriter, req *http.Request) error {
 		return domain.ErrNotFound
 	}
 	switch op {
-	case "start", "shutdown", "stop", "reboot", "suspend", "resume":
+	case "start", "shutdown", "stop", "reboot", "suspend", "resume", "enable-console":
 	default:
 		return domain.ErrNotFound
 	}
@@ -63,9 +63,14 @@ func (a *App) action(w http.ResponseWriter, req *http.Request) error {
 	if err != nil {
 		return problem(503, "assigned KVM node unavailable")
 	}
-	if err = driver.Power(req.Context(), res, op); err != nil {
+	if op == "enable-console" {
+		err = driver.EnableConsole(req.Context(), res.ID)
+	} else {
+		err = driver.Power(req.Context(), res, op)
+	}
+	if err != nil {
 		log.Print(err)
-		return problem(409, "hypervisor rejected power action; inspect runtime state and host log")
+		return problem(409, "hypervisor rejected server action; inspect runtime state and host log")
 	}
 	w.WriteHeader(202)
 	return nil

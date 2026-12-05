@@ -37,6 +37,8 @@ import {
 } from '../components/Badges'
 import { ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { GraphicalConsole } from '../components/GraphicalConsole'
+import { diskFormats, type DiskFormat } from '../api/types'
 import {
   formatBytes,
   formatMiB,
@@ -96,6 +98,8 @@ export function ServerDetailPage() {
   // Snapshot tracking
   const [snapshotModalOpen, setSnapshotModalOpen] = useState(false)
   const [snapshotName, setSnapshotName] = useState('')
+  const [snapshotFormat, setSnapshotFormat] = useState<DiskFormat>('raw')
+  const [consoleScope, setConsoleScope] = useState('')
   const [trackedSnapshot, setTrackedSnapshot] = useState<Resource | null>(null)
 
   // Volume attach modal
@@ -515,7 +519,7 @@ export function ServerDetailPage() {
     e.preventDefault()
     if (!token || !projectId || !server || !snapshotName.trim()) return
     try {
-      const img = await api.createSnapshot(token, projectId, server.id, snapshotName.trim())
+      const img = await api.createSnapshot(token, projectId, server.id, snapshotName.trim(), snapshotFormat)
       setTrackedSnapshot(img)
       setSnapshotModalOpen(false)
       setSnapshotName('')
@@ -673,6 +677,26 @@ export function ServerDetailPage() {
         </div>
 
         <div className="page-actions">
+          <button type="button" className="btn btn-secondary" disabled={!isReady || !isRunning}
+            onClick={() => setConsoleScope(scopeKey)}>打开 noVNC 控制台</button>
+          {consoleScope === scopeKey && token && <GraphicalConsole token={token} projectId={projectId}
+            serverId={serverId} onClose={() => setConsoleScope('')} />}
+          {isReady && isShutOff && <button type="button" className="btn btn-secondary"
+            onClick={async () => {
+              if (!token) return
+              try {
+                await api.enableConsole(token, projectId, serverId)
+                pushToast({ kind: 'success', title: '图形控制台已配置，启动虚拟机后即可连接' })
+              } catch (err) { pushToast({ kind: 'error', title: formatApiError(err) }) }
+            }}>启用图形控制台</button>}
+          {server.spec.image_format === 'iso' && <button type="button" className="btn btn-secondary"
+            disabled={!isReady || !isShutOff} onClick={async () => {
+              if (!token) return
+              try {
+                await api.ejectISO(token, projectId, serverId)
+                await reload()
+              } catch (err) { pushToast({ kind: 'error', title: formatApiError(err) }) }
+            }}>弹出安装 ISO</button>}
           <button
             type="button"
             className="btn btn-secondary"
@@ -1267,6 +1291,12 @@ export function ServerDetailPage() {
               placeholder="例如 before-upgrade"
               required
             />
+          </div>
+          <div className="field">
+            <label htmlFor="snap-format">封装格式</label>
+            <select id="snap-format" value={snapshotFormat} onChange={e => setSnapshotFormat(e.target.value as DiskFormat)}>
+              {diskFormats.map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+            </select>
           </div>
           <p className="text-muted">
             快照仅复制系统盘为独立镜像，转换期间源虚拟机将受保护，禁止启动、删除或迁移。

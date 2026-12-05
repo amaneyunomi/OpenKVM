@@ -110,7 +110,7 @@ JSON 键名对应下表环境变量去除 `OPENKVM_` 前缀后的小写形式，
 
 ## 登录和启动第一台虚拟机
 
-在另一个终端执行以下命令。示例从默认项目启动一台虚拟机。准备好可信的、支持 BIOS 与 virtio 的 Linux 云镜像；若来源是 qcow2，可先在本地执行 `qemu-img convert -f qcow2 -O raw source.qcow2 boot.raw`。上传大小取 raw 文件的逻辑字节数。
+在另一个终端执行以下命令。示例在默认项目中使用 RAW 云镜像启动一台虚拟机。也可以直接登记并上传 QCOW2、VHDX 或 VMDK，或通过 Web 管理台使用 ISO 安装系统。上传大小取所选文件的实际字节长度。[格式、noVNC 与系统盘导出](images.md)
 
 ```bash
 BASE=http://127.0.0.1:8080/v1

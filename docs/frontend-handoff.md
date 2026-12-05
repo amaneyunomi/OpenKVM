@@ -16,7 +16,8 @@
 | 页面 | 读取 | 写入与完成条件 |
 | --- | --- | --- |
 | 项目概览、成员与配额 | `GET /v1/projects`、`GET P/quota` 取 `limit` 和 `used` | 成员关系通过 `PUT/DELETE P/members/{user_id}` 修改。修改配额先读再提交完整限额对象 |
-| 镜像、网络、卷 | `GET P/images`、`P/networks`、`P/volumes` 及各自详情 | 创建网络、卷后等 `status=ready`。登记 raw 镜像时传 `spec.size_bytes=file.size`，再把 File 原样 PUT 到 `P/images/{id}/data`，使用 `application/octet-stream`。成功后显示 `sha256`。失败先查状态，回到 `awaiting_upload` 可重新上传整个文件 |
+| 镜像、网络、卷 | `GET P/images`、`P/networks`、`P/volumes` 及各自详情 | 登记时传 `spec.size_bytes=file.size` 和 `spec.image_format`，再把 File 以 `application/octet-stream` 原样 PUT 到 `P/images/{id}/data`。成功后显示 `sha256`。回到 `awaiting_upload` 可按原格式和长度重传。网络与卷轮询至 `ready` |
+| 图形控制台与安装介质 | `GET P/servers/{id}/console`、`DELETE P/servers/{id}/installation-media` | 运行中通过 noVNC 连接同源 WebSocket，使用 `binary` 和 `openkvm.<token>` 子协议。关机后可弹出 ISO 并轮询虚拟机，或在快照请求中选择磁盘格式。[完整接口](api.md#镜像虚拟机快照和迁移) |
 | 虚拟机列表、详情 | `GET P/servers`、`GET P/servers/{id}`；就绪后读 `GET P/servers/{id}/runtime` | 创建时提交就绪镜像、网络 ID 以及 `vcpus`、`memory_mib`、`disk_gib`。按需提供卷和安全组 ID。控制端自动选址，详情显示 `node_id`、`port.ipv4` 和 `port.mac`；旧记录省略节点时归属为 `local` |
 | 电源、快照和卷挂载 | VM 的 `status` 与 `runtime.power_state` 分别显示 | 正常关机用 `actions/shutdown`，强制断电用 `actions/stop`。电源操作 202 可无响应体，刷新 runtime。快照和卷挂载要求关机，快照请求返回新镜像，轮询其 ID |
 | 迁移任务 | VM 详情的 `migration` | POST 到 `P/servers/{id}/migrations`，传 `{"mode":"live","target_node_id":"…"}`。保存返回的 `migration.id` 并轮询同一 VM。冷迁移需关机，热迁移需空闲且运行 |

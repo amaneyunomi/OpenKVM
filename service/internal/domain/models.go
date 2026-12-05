@@ -45,6 +45,8 @@ type Spec struct {
 	SecurityGroupIDs []string       `json:"security_group_ids,omitempty"`
 	NetworkMode      string         `json:"network_mode,omitempty"`
 	SizeBytes        int64          `json:"size_bytes,omitempty"`
+	ImageFormat      string         `json:"image_format,omitempty"`
+	VirtualSizeBytes int64          `json:"virtual_size_bytes,omitempty"`
 	DiskGiB          int            `json:"disk_gib,omitempty"`
 	VCPUs            int            `json:"vcpus,omitempty"`
 	MemoryMiB        int            `json:"memory_mib,omitempty"`

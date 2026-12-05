@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { api } from '../api/endpoints'
 import { ApiError, formatApiError, isAbortError } from '../api/client'
-import type { Resource } from '../api/types'
+import { diskFormats, type ImageFormat, type Resource } from '../api/types'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useScopedQuery } from '../hooks/useScopedQuery'
@@ -44,6 +44,7 @@ export function ImagesPage() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false)
   const [reuploadTarget, setReuploadTarget] = useState<Resource | null>(null)
   const [imageName, setImageName] = useState('')
+  const [format, setFormat] = useState<ImageFormat>('raw')
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; loaded: number; total: number } | null>(
@@ -90,6 +91,7 @@ export function ImagesPage() {
     setUploadModalOpen(false)
     setReuploadTarget(null)
     setImageName('')
+    setFormat('raw')
     setFile(null)
     setUploading(false)
     setProgress(null)
@@ -101,7 +103,7 @@ export function ImagesPage() {
     e.preventDefault()
     if (!token || !projectId || uploading) return
     if (!file) {
-      setFormError('请选择 raw 镜像文件。')
+      setFormError('请选择镜像文件。')
       return
     }
     if (!reuploadTarget && !imageName.trim()) {
@@ -128,14 +130,14 @@ export function ImagesPage() {
           token,
           projectId,
           'images',
-          { name: imageName.trim(), spec: { size_bytes: file.size } },
+          { name: imageName.trim(), spec: { size_bytes: file.size, image_format: format } },
           controller.signal,
         )
         setReuploadTarget(targetImg)
         void reload()
       }
 
-      setUploadPhaseText('正在流式上传 raw 镜像字节 (PUT /data)…')
+      setUploadPhaseText('正在上传镜像文件…')
       const readyImg = await api.uploadImageData(token, projectId, targetImg.id, file, {
         signal: controller.signal,
         onProgress: (p) => {
@@ -178,7 +180,7 @@ export function ImagesPage() {
     if (!token || !projectId || busyId) return
     setBusyId(img.id)
     try {
-      await api.downloadImageData(token, projectId, img.id, `${img.name || img.id}.raw`)
+      await api.downloadImageData(token, projectId, img.id, `${img.name || img.id}.${img.spec.image_format || 'raw'}`)
       pushToast({ kind: 'success', title: `已开始下载镜像: ${img.name}` })
     } catch (err) {
       pushToast({ kind: 'error', title: '下载失败', detail: formatApiError(err) })
@@ -241,7 +243,7 @@ export function ImagesPage() {
         <div>
           <h1>镜像管理</h1>
           <p className="text-muted">
-            登记 raw 镜像并流式上传原始字节（<code>application/octet-stream</code>）。上传成功后显示 SHA-256 校验和。
+            上传独立磁盘镜像或可引导的 ISO 安装介质。关机后的系统盘可在虚拟机详情中封装并下载。
           </p>
         </div>
         <div className="page-actions">
@@ -263,7 +265,7 @@ export function ImagesPage() {
             }}
           >
             <Plus size={15} />
-            <span>登记并上传 raw 镜像</span>
+            <span>登记并上传镜像</span>
           </button>
         </div>
       </div>
@@ -275,7 +277,7 @@ export function ImagesPage() {
       ) : !images || images.length === 0 ? (
         <EmptyState
           title="该项目下暂无镜像"
-          description="请上传支持 BIOS 与 virtio 启动的 raw 磁盘镜像，上传完成后可用于创建虚拟机。"
+          description="上传支持 BIOS 和 virtio 的磁盘镜像，或使用 ISO 通过控制台安装系统。"
           action={
             <button
               type="button"
@@ -307,6 +309,7 @@ export function ImagesPage() {
                     <div className="row-title">
                       <Disc size={15} />
                       <strong>{img.name}</strong>
+                      <span>{(img.spec.image_format || 'raw').toUpperCase()}</span>
                     </div>
                     <code className="mono-id">{img.id}</code>
                   </td>
@@ -391,7 +394,7 @@ export function ImagesPage() {
 
       <Modal
         open={uploadModalOpen}
-        title={reuploadTarget ? `上传镜像数据: ${reuploadTarget.name}` : '登记并上传 raw 镜像'}
+        title={reuploadTarget ? `上传镜像数据: ${reuploadTarget.name}` : '登记并上传镜像'}
         onClose={resetUploadModal}
       >
         <form onSubmit={handleRegisterAndUpload} className="stack-form">
@@ -422,7 +425,7 @@ export function ImagesPage() {
           )}
 
           <div className="field">
-            <label htmlFor="img-file">选择 raw 镜像文件</label>
+            <label htmlFor="img-file">选择镜像文件</label>
             <input
               id="img-file"
               type="file"
@@ -430,8 +433,12 @@ export function ImagesPage() {
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null
                 setFile(f)
+                if (f && !reuploadTarget) {
+                  const ext = f.name.split('.').pop()?.toLowerCase()
+                  setFormat([...diskFormats, 'iso'].includes(ext ?? '') ? ext as ImageFormat : 'raw')
+                }
                 if (f && !reuploadTarget && !imageName) {
-                  setImageName(f.name.replace(/\.(raw|img)$/i, ''))
+                  setImageName(f.name.replace(/\.(raw|img|qcow2|vhdx|vmdk|iso)$/i, ''))
                 }
               }}
             />
@@ -442,6 +449,13 @@ export function ImagesPage() {
             )}
           </div>
 
+          <div className="field">
+            <label htmlFor="img-format">镜像格式</label>
+            <select id="img-format" value={reuploadTarget ? reuploadTarget.spec.image_format || 'raw' : format}
+              disabled={uploading || !!reuploadTarget} onChange={e => setFormat(e.target.value as ImageFormat)}>
+              {[...diskFormats, 'iso'].map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+            </select>
+          </div>
           {progress && (
             <div className="upload-progress">
               <div className="quota-top">

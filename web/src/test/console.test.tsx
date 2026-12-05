@@ -124,6 +124,27 @@ function renderCreatePage(kind: string, collections: Record<string, unknown[]> =
 }
 
 describe('resource creation requests', () => {
+  it('registers the selected disk format and file length before uploading the original file', async () => {
+    const posted = renderCreatePage('images')
+    const file = new File(['disk bytes'], 'appliance.VHDX')
+    const upload = vi.spyOn(api, 'uploadImageData').mockResolvedValue({
+      id: 'created', project_id: projectA.id, name: 'appliance', kind: 'images',
+      status: 'ready', spec: { image_format: 'vhdx', size_bytes: file.size }, created_at: '',
+    })
+    try {
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: '登记并上传镜像' }))
+      const form = within(await screen.findByRole('dialog'))
+      await user.upload(form.getByLabelText('选择镜像文件'), file)
+      expect(form.getByLabelText('镜像格式')).toHaveValue('vhdx')
+      await user.click(form.getByRole('button', { name: '开始上传' }))
+      expect(posted).toHaveBeenCalledWith({ name: 'appliance', spec: { image_format: 'vhdx', size_bytes: file.size } })
+      expect(upload).toHaveBeenCalledWith(expect.any(String), projectA.id, 'created', file, expect.any(Object))
+    } finally {
+      upload.mockRestore()
+    }
+  })
+
   it.each(['', 'ssh-ed25519 YWJjZGVm'])('posts the snapshot image ID and optional SSH key (%s)', async (key) => {
     const posted = renderCreatePage('servers', {
       images: [{ id: 'snap', name: 'snapshot', source_server_id: 'source', status: 'ready', spec: { size_bytes: 2048 } }],

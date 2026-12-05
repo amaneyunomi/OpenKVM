@@ -86,6 +86,11 @@ func (a *App) upload(w http.ResponseWriter, req *http.Request) error {
 	if closeErr != nil {
 		return closeErr
 	}
+	virtualSize, err := a.host.InspectImage(req.Context(), tmp, img.Spec.ImageFormat)
+	if err != nil {
+		log.Printf("inspect image %s: %v", img.ID, err)
+		return problem(400, "invalid, encrypted or externally dependent image for the selected format")
+	}
 	if err = os.Rename(tmp, final); err != nil {
 		return err
 	}
@@ -93,6 +98,7 @@ func (a *App) upload(w http.ResponseWriter, req *http.Request) error {
 	err = a.access(req, domain.KindImage, true, func(st *domain.State, r domain.Resource) error {
 		r.Phase = domain.PhaseReady
 		r.SHA256 = sum
+		r.Spec.VirtualSizeBytes = virtualSize
 		st.Resources[r.ID] = r
 		img = r
 		return nil
@@ -124,6 +130,8 @@ func (a *App) download(w http.ResponseWriter, req *http.Request) error {
 	defer f.Close()
 	w.Header().Set("ETag", `"`+img.SHA256+`"`)
 	w.Header().Set("Content-Type", "application/octet-stream")
-	http.ServeContent(w, req, img.ID+".raw", img.Created, f)
+	name := img.ID + "." + domain.DiskFormat(img.Spec.ImageFormat)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	http.ServeContent(w, req, name, img.Created, f)
 	return nil
 }

@@ -150,15 +150,25 @@ check_default_site=no
 if [[ ! -e $site && -f $conf/nginx-site.saved ]]; then
     mv -T "$conf/nginx-site.saved" "$site"
 fi
+export OPENKVM_WEB_BIND_ADDRESS=127.0.0.1 OPENKVM_WEB_SSL='' OPENKVM_WEB_TLS_DIRECTIVES=''
+# Only expand deployment settings. Leave Nginx variables such as $uri intact.
+# shellcheck disable=SC2016
+fields='${OPENKVM_WEB_BIND_ADDRESS}${OPENKVM_WEB_PORT}${OPENKVM_WEB_SSL}${OPENKVM_WEB_TLS_DIRECTIVES}${OPENKVM_API_PORT}'
+sed "s|root /usr/share/nginx/html;|root $base/current/web;|" "$repo/deploy/nginx.conf.template" |
+    envsubst "$fields" > "$work/site"
+# Recognize the previous stock template without overwriting operator customizations.
+sed '/^map /,/^}/d; /proxy_set_header Upgrade /d; /proxy_set_header Connection /d' "$work/site" > "$work/previous-site"
 if [[ ! -e $site ]]; then
     check_default_site=yes
-    export OPENKVM_WEB_BIND_ADDRESS=127.0.0.1 OPENKVM_WEB_SSL='' OPENKVM_WEB_TLS_DIRECTIVES=''
-    # Only envsubst should expand these names. Leave Nginx variables such as $uri intact.
-    # shellcheck disable=SC2016
-    fields='${OPENKVM_WEB_BIND_ADDRESS}${OPENKVM_WEB_PORT}${OPENKVM_WEB_SSL}${OPENKVM_WEB_TLS_DIRECTIVES}${OPENKVM_API_PORT}'
-    sed "s|root /usr/share/nginx/html;|root $base/current/web;|" "$repo/deploy/nginx.conf.template" |
-        envsubst "$fields" > "$work/site"
     install -m 0644 "$work/site" "$site"
+elif cmp -s "$site" "$work/previous-site"; then
+    install -m 0644 "$work/site" "$site"
+    if ! nginx -t; then
+        install -m 0644 "$work/previous-site" "$site"
+        die "Could not enable WebSocket forwarding. Previous site restored."
+    fi
+elif ! grep -Eiq 'proxy_set_header[[:space:]]+Upgrade' "$site"; then
+    echo "Custom Nginx site retained. Configure WebSocket forwarding for noVNC as described in docs/images.md."
 fi
 nginx -t
 install -m 0644 "$repo/deploy/openkvm-api.service" "$unit"

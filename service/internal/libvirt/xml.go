@@ -18,12 +18,15 @@ func escape(s string) string {
 var domainXML = template.Must(template.New("domain").Funcs(template.FuncMap{"x": escape}).Parse(`<domain type="kvm">
   <name>{{.Name}}</name><uuid>{{.ID}}</uuid>
   <memory unit="MiB">{{.Memory}}</memory><vcpu>{{.CPUs}}</vcpu>
-  <os><type arch="x86_64" machine="pc">hvm</type><boot dev="hd"/></os>
+  <os><type arch="x86_64" machine="pc">hvm</type><boot dev="hd"/>{{if .ISO}}<boot dev="cdrom"/>{{end}}</os>
   <features><acpi/><apic/></features><cpu mode="host-passthrough"/>
   <on_poweroff>destroy</on_poweroff><on_reboot>restart</on_reboot><on_crash>destroy</on_crash>
   <devices>{{range .Disks}}
     <disk type="file" device="disk"><driver name="qemu" type="qcow2" cache="none"/><source file="{{x .Path}}"/><target dev="{{.Target}}" bus="virtio"/><serial>{{.Serial}}</serial></disk>{{end}}
-    {{if .Seed}}<disk type="file" device="cdrom"><driver name="qemu" type="raw"/><source file="{{x .Seed}}"/><target dev="hdc" bus="ide"/><readonly/></disk>{{end}}
+    {{if .ISO}}<disk type="file" device="cdrom"><driver name="qemu" type="raw"/><source file="{{x .ISO}}"/><target dev="hdc" bus="ide"/><readonly/></disk>{{end}}
+    {{if .Seed}}<disk type="file" device="cdrom"><driver name="qemu" type="raw"/><source file="{{x .Seed}}"/><target dev="{{if .ISO}}hdd{{else}}hdc{{end}}" bus="ide"/><readonly/></disk>{{end}}
+    <graphics type="vnc"><listen type="socket" socket="{{x .Console}}"/></graphics>
+    <video><model type="vga"/></video><input type="tablet" bus="usb"/>
     <interface type="network"><mac address="{{.MAC}}"/><source network="{{.Network}}"/><model type="virtio"/>{{if .OVN}}<virtualport type="openvswitch"><parameters interfaceid="{{.ID}}"/></virtualport><mtu size="1400"/>{{else}}<filterref filter="clean-traffic"/>{{end}}</interface>
     <serial type="pty"><target port="0"/></serial><console type="pty"><target type="serial" port="0"/></console>
   </devices></domain>`))
@@ -51,6 +54,10 @@ func (h *Driver) definition(r domain.Resource, seed string) (*bytes.Buffer, erro
 	if r.Port != nil {
 		mac = r.Port.MAC
 	}
-	e := domainXML.Execute(&b, map[string]any{"Name": hostName(r.ID), "ID": r.ID, "Memory": r.Spec.MemoryMiB, "CPUs": r.Spec.VCPUs, "Disks": disks, "Network": hostName(r.Spec.NetworkID), "Seed": seed, "MAC": mac, "OVN": r.Port != nil})
+	iso := ""
+	if r.Spec.ImageFormat == "iso" {
+		iso = h.ImagePath(r.Spec.ImageID)
+	}
+	e := domainXML.Execute(&b, map[string]any{"Name": hostName(r.ID), "ID": r.ID, "Memory": r.Spec.MemoryMiB, "CPUs": r.Spec.VCPUs, "Disks": disks, "Network": hostName(r.Spec.NetworkID), "Seed": seed, "ISO": iso, "Console": consoleSocket(r.ID), "MAC": mac, "OVN": r.Port != nil})
 	return &b, e
 }

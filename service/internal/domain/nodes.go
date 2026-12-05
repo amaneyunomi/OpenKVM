@@ -198,7 +198,7 @@ func (st *State) SharedAvailableBytes(sample DiskSample) int64 {
 		var bytes int64
 		switch r.Kind {
 		case KindImage:
-			bytes = r.Spec.SizeBytes
+			bytes = r.imageReservation()
 		case KindServer, KindVolume:
 			bytes = int64(r.Spec.DiskGiB) * GiB
 		default:

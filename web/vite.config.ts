@@ -9,12 +9,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: { target: 'es2022' },
+    optimizeDeps: { exclude: ['@novnc/novnc'] },
     server: {
       port: 9000,
       proxy: {
         "/v1": {
           target: apiTarget,
-          changeOrigin: true,
+          ws: true,
         },
         "/healthz": {
           target: apiTarget,

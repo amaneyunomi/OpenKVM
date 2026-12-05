@@ -8,6 +8,7 @@ export function Modal({
   children,
   footer,
   wide = false,
+  closeOnEscape = true,
 }: {
   open: boolean
   title: string
@@ -15,15 +16,16 @@ export function Modal({
   children: React.ReactNode
   footer?: React.ReactNode
   wide?: boolean
+  closeOnEscape?: boolean
 }) {
   useEffect(() => {
-    if (!open) return
+    if (!open || !closeOnEscape) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, closeOnEscape])
 
   if (!open) return null
 

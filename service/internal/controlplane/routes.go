@@ -64,6 +64,8 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /v1/projects/{project}/images/{id}/data", wrap(a.download))
 	m.HandleFunc("POST /v1/projects/{project}/{kind}/{id}/actions/{action}", wrap(a.action))
 	m.HandleFunc("GET /v1/projects/{project}/servers/{id}/runtime", wrap(a.runtime))
+	m.HandleFunc("GET /v1/projects/{project}/servers/{id}/console", wrap(a.console))
+	m.HandleFunc("DELETE /v1/projects/{project}/servers/{id}/installation-media", wrap(a.ejectISO))
 	m.HandleFunc("POST /v1/projects/{project}/servers/{id}/migrations", wrap(a.migrate))
 	m.HandleFunc("PUT /v1/projects/{project}/security-groups/{id}/rules", wrap(a.replaceRules))
 	m.HandleFunc("PUT /v1/projects/{project}/servers/{id}/security-groups", wrap(a.replaceServerGroups))

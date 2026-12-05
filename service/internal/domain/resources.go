@@ -12,6 +12,21 @@ func KnownKind(k string) bool {
 	return k == KindServer || k == KindNetwork || k == KindVolume || k == KindImage || k == KindSecurityGroup || k == KindFloatingIP
 }
 
+func DiskFormat(format string) string {
+	if format == "" {
+		return "raw"
+	}
+	return format
+}
+
+func ValidDiskFormat(format string) bool {
+	switch DiskFormat(format) {
+	case "raw", "qcow2", "vhdx", "vmdk":
+		return true
+	}
+	return false
+}
+
 func (st *State) Lookup(p, k, rid string) (Resource, error) {
 	r, ok := st.Resources[rid]
 	if !ok || r.ProjectID != p || r.Kind != k {
@@ -60,6 +75,9 @@ func validKey(key string) bool {
 
 func (st *State) Prepare(p Project, r *Resource) error {
 	s := r.Spec
+	if s.VirtualSizeBytes != 0 || (s.ImageFormat != "" && r.Kind != KindImage) {
+		return InvalidInput("image format on a server and virtual size are assigned by the control plane")
+	}
 	if r.Kind != KindSecurityGroup && s.Rules != nil {
 		return InvalidInput("rules require a security group")
 	}
@@ -88,8 +106,11 @@ func (st *State) Prepare(p Project, r *Resource) error {
 	case KindSecurityGroup:
 		return ValidateRules(s.Rules)
 	case KindImage:
+		if !ValidDiskFormat(s.ImageFormat) && s.ImageFormat != "iso" {
+			return InvalidInput("unsupported image_format")
+		}
 		if s.SizeBytes < 1 || s.SizeBytes > 65536*GiB {
-			return InvalidInput("invalid raw image size")
+			return InvalidInput("invalid image file size")
 		}
 		r.Phase = PhaseAwaitingUpload
 		r.Operation = ""
@@ -107,8 +128,13 @@ func (st *State) Prepare(p Project, r *Resource) error {
 		if e != nil || img.Phase != PhaseReady {
 			return Conflict("ready project image required")
 		}
-		if int64(s.DiskGiB)*GiB < img.Spec.SizeBytes {
-			return InvalidInput("root disk smaller than raw image")
+		r.Spec.ImageFormat = img.Spec.ImageFormat
+		required := img.Spec.VirtualSizeBytes
+		if required == 0 {
+			required = img.Spec.SizeBytes
+		}
+		if img.Spec.ImageFormat != "iso" && int64(s.DiskGiB)*GiB < required {
+			return InvalidInput("root disk smaller than virtual image size")
 		}
 		net, e := st.Lookup(p.ID, KindNetwork, s.NetworkID)
 		if e != nil || net.Phase != PhaseReady {

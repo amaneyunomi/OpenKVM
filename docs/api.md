@@ -83,7 +83,7 @@ api "$BASE/v1/projects" | jq '.[] | {id,name}'
 | 资源 | 创建规格 |
 | --- | --- |
 | `networks` | 可省略 `spec`，或传 `{"network_mode":"ovn"}` / `{"network_mode":"nat"}`。配置了 OVN 北向库时默认 OVN。响应 `cidr` 为平台分配的 IPv4 /24 |
-| `images` | `{"size_bytes":1048576}`，填写 raw 文件实际长度。登记后上传 |
+| `images` | `{"size_bytes":1048576,"image_format":"qcow2"}`，填写上传文件的字节长度。格式支持 `raw`（省略时的默认值）、`iso`、`qcow2`、`vhdx`、`vmdk`。登记后上传 |
 | `volumes` | `{"disk_gib":20}`，范围 1–65536 GiB |
 | `servers` | 必填 `image_id`、`network_id`、`vcpus`（1–256）、`memory_mib`（128–4194304）、`disk_gib`（1–65536）。可传 `volume_ids`（最多 24 个）、`security_group_ids` 和 `ssh_public_key`。镜像与网络须在本项目中就绪，系统盘须容纳镜像 |
 | `security-groups` | 可传 `{"rules":[…]}`。创建后可整体替换规则。需要配置 OVN |
@@ -103,15 +103,22 @@ api "$P/servers/$VM_ID" | jq '{id,status,operation,error,node_id,port}'
 
 | 方法与路径 | 请求与成功响应 |
 | --- | --- |
-| `PUT P/images/{id}/data` | 将 raw 文件作为请求体上传，使用 `Content-Type: application/octet-stream`。`200` 返回含 `sha256` 的就绪镜像。未完成的上传可重试 |
-| `GET P/images/{id}/data` | `200` 原始字节，`ETag` 为镜像 SHA-256。支持 HTTP Range。镜像须就绪 |
+| `PUT P/images/{id}/data` | 以 `application/octet-stream` 提交已登记格式的完整文件。`200` 返回就绪镜像及 `sha256`。格式校验失败返回 `400`，回到 `awaiting_upload` 后可用相同格式和长度重传 |
+| `GET P/images/{id}/data` | `200` 原始字节，`ETag` 为镜像 SHA-256，附件名为 `{id}.{格式}`。支持 Range 分段下载，镜像须就绪 |
+| `GET P/servers/{id}/console` | 同源 WebSocket 升级，成功返回 `101`，以二进制帧双向传输 RFB。虚拟机须就绪且正在运行 |
+| `POST P/servers/{id}/actions/enable-console` | 为已关机的旧实例启用图形控制台，无请求体，成功返回 `202` 空响应。已有 OpenKVM 控制台时可重复调用 |
+| `DELETE P/servers/{id}/installation-media` | 关机后弹出 ISO，无请求体。`202` 返回虚拟机，轮询至 `ready` 后 `spec.image_id` 与 `spec.image_format` 省略，种子盘保留。运行中或没有安装 ISO 时返回 `409` |
 | `GET P/servers/{id}/runtime` | `200 {"power_state":"running"}`，取值来自 libvirt，例如 `shut off` |
 | `POST P/servers/{id}/actions/{action}` | `start`、`shutdown`、`stop`、`reboot`、`suspend`、`resume`。无请求体，`202` 空响应。`shutdown` 要求来宾配合，`stop` 强制断电 |
 | `PUT P/servers/{id}/volumes/{volume_id}`、`DELETE P/servers/{id}/volumes/{volume_id}` | 关机状态挂载或卸载项目卷，无请求体。`202` 返回虚拟机。查看 `spec.volume_ids` 确认结果 |
-| `POST P/servers/{id}/snapshots` | `{"name":"before-upgrade"}` → `202` 新镜像。源虚拟机须关机，只复制系统盘。轮询新镜像 ID |
+| `POST P/servers/{id}/snapshots` | `{"name":"installed","image_format":"qcow2"}` → `202` 新镜像。支持 `raw`（默认）、`qcow2`、`vhdx`、`vmdk`。源虚拟机须关机，只复制系统盘。轮询新镜像至 `ready` 后下载或克隆 |
 | `POST P/servers/{id}/migrations` | `{"target_node_id":"…","mode":"live"}` 或 `cold` → `202` 虚拟机。查询同一虚拟机详情中的 `migration` |
 
 删除虚拟机前应解绑浮动 IP。后台按名称和 UUID 核对 libvirt 域，再按 UUID 执行删除。身份冲突会使异步删除进入 `error` 并保留系统盘。修正域身份后可重试。独立数据卷随虚拟机删除而解除关联，继续归项目所有。
+
+创建虚拟机时仅传镜像 ID，服务端从镜像派生格式。已就绪的 QCOW2、VHDX、VMDK 镜像在 `spec.virtual_size_bytes` 中返回磁盘虚拟容量，系统盘至少需要这么大。RAW 使用文件长度。ISO 安装创建空系统盘，由用户根据来宾系统需求指定容量。就绪镜像的 `spec.size_bytes` 均为可下载文件的实际字节数。上传镜像按文件长度计入配额，系统盘快照按源盘容量预留。
+
+浏览器连接控制台时在 `Sec-WebSocket-Protocol` 中提供 `binary, openkvm.<登录令牌>`。服务端选中 `binary`，令牌只随握手头发送。客户端应使用管理台同源地址，HTTP 对应 `ws`，HTTPS 对应 `wss`。会话无效返回 `401`，项目或虚拟机不可见返回 `404`，本机虚拟机未运行或控制台不可用返回 `409`。会话撤销、项目权限或节点归属变化会关闭连接。[镜像安装与代理配置](images.md)
 
 快照排队或转换中，可以对**镜像 ID** 发 DELETE。接口返回 `202`，`operation` 为 `cancel_snapshot`。已开始的转换退出并清理产物后，镜像查询返回 `404`。这段时间源虚拟机仍受保护，其他虚拟机可以独立操作。
 

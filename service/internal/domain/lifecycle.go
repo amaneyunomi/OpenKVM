@@ -23,5 +23,6 @@ const (
 	OperationCancelSnapshot = "cancel_snapshot"
 	OperationAttach         = "attach"
 	OperationDetach         = "detach"
+	OperationEjectISO       = "eject_iso"
 	OperationMigrate        = "migrate"
 )
