@@ -17,6 +17,10 @@ coverage.out
 /service/openkvm.exe
 /service/openkvm-migrate
 /service/openkvm-migrate.exe
+/docs/acceptance
+/docs/frontend-handoff.md
+/docs/frontend-agent-handoff.md
+/docs/final-delivery.md
 
 # Runtime metadata, VM disks and local packet captures
 /data/
