@@ -4,7 +4,10 @@
 
 ## systemd 一键部署
 
-在新宿主机的仓库根目录执行 `sudo bash deploy/install-systemd.sh`。需要 amd64、可用的 `/dev/kvm`、systemd 和 APT。脚本安装 QEMU/libvirt、Nginx 和 PostgreSQL 18，通过 SHA-256 校验指定版本的 Go 和 Node.js，然后从当前源码构建。发行版仓库没有 PostgreSQL 18 时，脚本使用 `postgresql-common` 提供的签名密钥添加 PGDG 软件源。
+在新宿主机的仓库根目录执行 `sudo bash deploy/install-systemd.sh`。需要 amd64、支持硬件虚拟化（Intel VT-x / AMD-V）、systemd 和 APT。脚本会自动检测 CPU 虚拟化标志并加载 KVM/TUN/vhost_net 内核模块（缺少虚拟化支持时给出 BIOS、嵌套虚拟化或 WSL2 的定位提示），安装并校验 QEMU/libvirt 运行环境（含权限与持久主机 UUID 检查）、Nginx 和 PostgreSQL 18，通过 SHA-256 校验指定版本的 Go 和 Node.js，然后从当前源码构建。发行版仓库没有 PostgreSQL 18 时，脚本使用 `postgresql-common` 提供的签名密钥添加 PGDG 软件源。
+
+- 安装前可运行 `bash deploy/install-systemd.sh --check` 仅检测虚拟化条件与现有 libvirt 状态（不修改系统）。
+- 仅需在宿主机或远端计算节点自动检查虚拟化并安装配置 libvirt/QEMU 运行环境时，可运行 `sudo bash deploy/install-systemd.sh --virt-only`。
 
 Web 和 API 默认分别监听 `127.0.0.1:8088` 与 `127.0.0.1:8080`。首次安装可指定空闲端口，例如：
 

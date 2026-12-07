@@ -1,6 +1,6 @@
 [Unit]
 Description=OpenKVM management API
-After=network.target postgresql@18-main.service
+After=network.target postgresql@18-main.service libvirtd.service virtqemud.socket
 Wants=postgresql@18-main.service
 
 [Service]

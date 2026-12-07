@@ -4,7 +4,7 @@
 
 ## 首次启动
 
-1. 在控制宿主机安装并启动 libvirt，确认 `sudo virsh -c qemu:///system nodeinfo` 和 `sudo virt-host-validate qemu` 能检测到 KVM。控制端挂载 `/run/libvirt` 访问宿主机套接字。用本地 NAT 时需要可用的 NAT、DHCP 和 `clean-traffic` 过滤器。
+1. 在控制宿主机安装并启动 libvirt（Ubuntu 24.04/26.04 或 Debian 12/13 可在仓库根目录运行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检查虚拟化条件并安装校验 libvirt/QEMU），确认 `sudo virsh -c qemu:///system nodeinfo` 和 `sudo virt-host-validate qemu` 能检测到 KVM。控制端挂载 `/run/libvirt` 访问宿主机套接字。用本地 NAT 时需要可用的 NAT、DHCP 和 `clean-traffic` 过滤器。
 2. 从仓库根目录进入部署目录。为控制端准备数据目录，并保证宿主机 QEMU 账号可以遍历目录和访问磁盘文件。
 
    ```sh

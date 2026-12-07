@@ -17,14 +17,18 @@ OpenKVM 是独立运行的 KVM 虚拟化管理平台。它通过 libvirt 管理 
 
 ### 推荐：使用 systemd 一键部署
 
-在启用了 KVM 和 systemd 的 Linux amd64 宿主机上，从仓库根目录执行以下命令。部署脚本面向 Ubuntu 24.04、26.04 和 Debian 12、13，会联网安装依赖、构建前后端、初始化 PostgreSQL 18，并配置 Go API、Nginx 和数据库开机自启。
+在支持硬件虚拟化且启用 systemd 的 Linux amd64 宿主机上，从仓库根目录执行以下命令。部署脚本面向 Ubuntu 24.04、26.04 和 Debian 12、13，会自动检测 CPU 虚拟化条件并尝试加载 KVM 内核模块（`kvm` / `kvm_intel` / `kvm_amd`、`tun`、`vhost_net`），自动安装并校验 libvirt/QEMU 运行环境、Nginx 和 PostgreSQL 18，再构建并启动前后端服务。
 
 ```sh
+# 可选：仅检测当前宿主机是否满足虚拟化条件（不修改系统）
+bash deploy/install-systemd.sh --check
+
+# 一键检测虚拟化条件、安装 libvirt/QEMU 等运行环境并部署 OpenKVM
 sudo bash deploy/install-systemd.sh
 curl -fsS http://127.0.0.1:8088/healthz
 ```
 
-健康检查返回 `{"status":"up"}` 后，在宿主机打开 `http://127.0.0.1:8088`，使用初始账号 `admin`、密码 `admin` 登录，在「账号与密码」中改密。首次安装时，可通过 `OPENKVM_WEB_PORT` 和 `OPENKVM_API_PORT` 指定空闲端口。远程访问、端口示例和 HTTPS 配置见[原生部署运维说明](docs/operations.md#systemd-一键部署)。
+健康检查返回 `{"status":"up"}` 后，在宿主机打开 `http://127.0.0.1:8088`，使用初始账号 `admin`、密码 `admin` 登录，在「账号与密码」中改密。若仅需为 Docker Compose 宿主机或远端计算节点自动检查虚拟化并安装配置 libvirt/QEMU 运行环境，可执行 `sudo bash deploy/install-systemd.sh --virt-only`。首次安装时，可通过 `OPENKVM_WEB_PORT` 和 `OPENKVM_API_PORT` 指定空闲端口。远程访问、端口示例和 HTTPS 配置见[原生部署运维说明](docs/operations.md#systemd-一键部署)。
 
 #### 卸载原生部署
 
@@ -44,7 +48,7 @@ sudo bash deploy/uninstall-systemd.sh --purge
 
 ### 备选：使用 Docker Compose 部署
 
-在已启用 KVM 的 Linux amd64 宿主机上安装 Docker Compose 和 libvirt，确认 `virsh -c qemu:///system nodeinfo` 能返回节点信息。从仓库根目录执行：
+在已启用 KVM 的 Linux amd64 宿主机上安装 Docker Compose 和 libvirt（Ubuntu 24.04/26.04 或 Debian 12/13 可直接执行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检查虚拟化条件并安装校验 libvirt/QEMU 运行环境），确认 `virsh -c qemu:///system nodeinfo` 能返回节点信息。从仓库根目录执行：
 
 ```sh
 cd deploy
