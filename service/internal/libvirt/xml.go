@@ -3,11 +3,26 @@ package libvirt
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
+	"regexp"
 	"strings"
 	"text/template"
 
 	"openkvm/internal/domain"
 )
+
+var cpuModelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+
+func ParseCPUModel(raw string) (string, error) {
+	model := strings.TrimSpace(raw)
+	if model == "" || model == "host-passthrough" {
+		return "", nil
+	}
+	if !cpuModelName.MatchString(model) {
+		return "", errors.New("invalid OPENKVM_CPU_MODEL")
+	}
+	return model, nil
+}
 
 func escape(s string) string {
 	var b bytes.Buffer
@@ -19,7 +34,7 @@ var domainXML = template.Must(template.New("domain").Funcs(template.FuncMap{"x":
   <name>{{.Name}}</name><uuid>{{.ID}}</uuid>
   <memory unit="MiB">{{.Memory}}</memory><vcpu>{{.CPUs}}</vcpu>
   <os><type arch="x86_64" machine="pc">hvm</type><boot dev="hd"/>{{if .ISO}}<boot dev="cdrom"/>{{end}}</os>
-  <features><acpi/><apic/></features><cpu mode="host-passthrough"/>
+  <features><acpi/><apic/></features>{{if eq .CPUModel ""}}<cpu mode="host-passthrough"/>{{else if eq .CPUModel "host-model"}}<cpu mode="host-model"/>{{else}}<cpu mode="custom" match="exact"><model fallback="forbid">{{x .CPUModel}}</model></cpu>{{end}}
   <on_poweroff>destroy</on_poweroff><on_reboot>restart</on_reboot><on_crash>destroy</on_crash>
   <devices>{{range .Disks}}
     <disk type="file" device="disk"><driver name="qemu" type="qcow2" cache="none"/><source file="{{x .Path}}"/><target dev="{{.Target}}" bus="virtio"/><serial>{{.Serial}}</serial></disk>{{end}}
@@ -58,6 +73,6 @@ func (h *Driver) definition(r domain.Resource, seed string) (*bytes.Buffer, erro
 	if r.Spec.ImageFormat == "iso" {
 		iso = h.ImagePath(r.Spec.ImageID)
 	}
-	e := domainXML.Execute(&b, map[string]any{"Name": hostName(r.ID), "ID": r.ID, "Memory": r.Spec.MemoryMiB, "CPUs": r.Spec.VCPUs, "Disks": disks, "Network": hostName(r.Spec.NetworkID), "Seed": seed, "ISO": iso, "Console": consoleSocket(r.ID), "MAC": mac, "OVN": r.Port != nil})
+	e := domainXML.Execute(&b, map[string]any{"Name": hostName(r.ID), "ID": r.ID, "Memory": r.Spec.MemoryMiB, "CPUs": r.Spec.VCPUs, "CPUModel": h.cpuModel, "Disks": disks, "Network": hostName(r.Spec.NetworkID), "Seed": seed, "ISO": iso, "Console": consoleSocket(r.ID), "MAC": mac, "OVN": r.Port != nil})
 	return &b, e
 }

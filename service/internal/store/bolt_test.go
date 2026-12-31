@@ -129,3 +129,40 @@ func TestFloatingIPQuotaUpgradePreservesAllocationsAndExplicitZero(t *testing.T)
 		}
 	}
 }
+
+func TestCountBoltResources(t *testing.T) {
+	dir := t.TempDir()
+	dbFile := filepath.Join(dir, "openkvm.db")
+
+	s, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr := s.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	n, err := store.CountBoltResources(dbFile)
+	if err != nil || n != 0 {
+		t.Fatalf("empty store CountBoltResources = (%d, %v), want (0, nil)", n, err)
+	}
+
+	s, err = store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Update(func(st *domain.State) error {
+		st.Resources["vol-1"] = domain.Resource{ID: "vol-1", ProjectID: "p", Kind: domain.KindVolume}
+		st.Resources["net-1"] = domain.Resource{ID: "net-1", ProjectID: "p", Kind: domain.KindNetwork}
+		return nil
+	})
+	if closeErr := s.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err = store.CountBoltResources(dbFile)
+	if err != nil || n != 2 {
+		t.Fatalf("populated store CountBoltResources = (%d, %v), want (2, nil)", n, err)
+	}
+}

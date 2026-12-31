@@ -39,6 +39,7 @@ func serve(ctx context.Context, cfg config) error {
 		return err
 	}
 	host := libvirt.NewSystem(objects, cfg.ovnMultiFD, cfg.udpRecovery).
+		WithCPUModel(cfg.cpuModel).
 		WithOVN(cfg.ovnNBDB).WithSouthbound(cfg.ovnSBDB).
 		WithFloatingPool(cfg.floatingPool).WithGatewayUplinks(cfg.uplinks)
 	app := controlplane.New(metadata, host)

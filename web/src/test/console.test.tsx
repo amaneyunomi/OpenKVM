@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../App'
+import { ApiError, formatApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import { AuthProvider } from '../contexts/AuthContext'
 import { ToastProvider } from '../contexts/ToastContext'
@@ -136,7 +137,7 @@ describe('resource creation requests', () => {
       await user.click(await screen.findByRole('button', { name: '登记并上传镜像' }))
       const form = within(await screen.findByRole('dialog'))
       await user.upload(form.getByLabelText('选择镜像文件'), file)
-      expect(form.getByLabelText('镜像格式')).toHaveValue('vhdx')
+      expect(form.getByLabelText('镜像格式')).toHaveTextContent('VHDX')
       await user.click(form.getByRole('button', { name: '开始上传' }))
       expect(posted).toHaveBeenCalledWith({ name: 'appliance', spec: { image_format: 'vhdx', size_bytes: file.size } })
       expect(upload).toHaveBeenCalledWith(expect.any(String), projectA.id, 'created', file, expect.any(Object))
@@ -292,11 +293,12 @@ describe('OpenKVM Control Plane Console', () => {
 
     // Wait for switcher to populate
     await waitFor(() => {
-      expect(screen.getByLabelText('切换项目')).toHaveValue('proj-a')
+      expect(screen.getByLabelText('切换项目')).toHaveTextContent(/project-alpha/)
     })
 
     // Switch immediately to proj-b while proj-a request is still pending
-    await user.selectOptions(screen.getByLabelText('切换项目'), 'proj-b')
+    await user.click(screen.getByLabelText('切换项目'))
+    await user.click(await screen.findByRole('option', { name: /project-beta/ }))
 
     await waitFor(() => {
       expect(screen.getByText('db-beta')).toBeInTheDocument()
@@ -416,7 +418,8 @@ describe('OpenKVM Control Plane Console', () => {
     let finishDownload!: (response: Response) => void
     const pendingDownload = new Promise<Response>((resolve) => { finishDownload = resolve })
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url === '/v1/projects/proj-a/images/img-1/data') {
+      if (url === '/v1/projects/proj-a/images/img-1/download-tickets') {
+        expect(init.method).toBe('POST')
         expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${oldToken}`)
         return pendingDownload
       }
@@ -445,6 +448,32 @@ describe('OpenKVM Control Plane Console', () => {
     })
     expect(JSON.parse(sessionStorage.getItem('openkvm.session.v1')!).token).toBe(newToken)
     expect(screen.getByText('web-alpha')).toBeInTheDocument()
+  })
+
+  it('streams image downloads through a short-lived ticket instead of buffering a blob', async () => {
+    const token = 't'.repeat(64)
+    const ticketURL = '/v1/image-downloads/' + 'a'.repeat(64)
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe('/v1/projects/proj-a/images/img-1/download-tickets')
+      expect(init?.method).toBe('POST')
+      expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${token}`)
+      return jsonResponse({ url: ticketURL, expires_at: new Date(Date.now() + 60_000).toISOString() }, 201)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const clicked: HTMLAnchorElement[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this)
+    })
+    try {
+      await api.downloadImageData(token, 'proj-a', 'img-1', '系统盘.qcow2')
+    } finally {
+      click.mockRestore()
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(clicked).toHaveLength(1)
+    expect(clicked[0].getAttribute('href')).toBe(ticketURL)
+    expect(clicked[0].download).toBe('系统盘.qcow2')
+    expect(clicked[0].isConnected).toBe(false)
   })
 
   it('redirects to login on 401 and displays admin navigation for admin users', async () => {
@@ -507,5 +536,93 @@ describe('OpenKVM Control Plane Console', () => {
     await waitFor(() => {
       expect(screen.getByText(/登录限流/)).toBeInTheDocument()
     })
+  })
+
+  it('does not request runtime for stale VM IDs when switching projects', async () => {
+    sessionStorage.clear()
+    sessionStorage.setItem(
+      'openkvm.session.v1',
+      JSON.stringify({
+        token: 'e'.repeat(64),
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      }),
+    )
+
+    const requestedUrls: string[] = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      requestedUrls.push(url)
+      if (url === '/healthz') return jsonResponse({ status: 'up' })
+      if (url === '/v1/me') return jsonResponse(memberUser)
+      if (url === '/v1/projects') return jsonResponse([projectA, projectB])
+      if (url === '/v1/projects/proj-a/servers') return jsonResponse([vmAlpha1])
+      if (url === '/v1/projects/proj-b/servers') return jsonResponse([vmBeta1])
+      if (url.endsWith('/runtime')) return jsonResponse({ power_state: 'running' })
+      return jsonResponse({ error: 'unexpected route' }, 404)
+    })
+
+    const user = userEvent.setup()
+    renderApp(['/projects/proj-a/servers'])
+
+    await waitFor(() => {
+      expect(screen.getByText('web-alpha')).toBeInTheDocument()
+      expect(requestedUrls).toContain('/v1/projects/proj-a/servers/vm-alpha-1/runtime')
+    })
+
+    await user.click(screen.getByLabelText('切换项目'))
+    await user.click(await screen.findByRole('option', { name: /project-beta/ }))
+
+    await waitFor(() => {
+      expect(screen.getByText('db-beta')).toBeInTheDocument()
+      expect(requestedUrls).toContain('/v1/projects/proj-b/servers/vm-beta-1/runtime')
+    })
+
+    expect(requestedUrls).not.toContain('/v1/projects/proj-b/servers/vm-alpha-1/runtime')
+  })
+
+  it('preserves the last active project in sidebar links when visiting admin pages', async () => {
+    sessionStorage.clear()
+    sessionStorage.setItem(
+      'openkvm.session.v1',
+      JSON.stringify({
+        token: 'f'.repeat(64),
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      }),
+    )
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/healthz') return jsonResponse({ status: 'up' })
+      if (url === '/v1/me') return jsonResponse(adminUser)
+      if (url === '/v1/projects') return jsonResponse([projectA, projectB])
+      if (url === '/v1/projects/proj-b/servers') return jsonResponse([vmBeta1])
+      if (url === '/v1/nodes') return jsonResponse([])
+      if (url === '/v1/host') return jsonResponse({ hypervisor: 'QEMU/KVM' })
+      return jsonResponse({ error: 'unexpected route' }, 404)
+    })
+
+    const user = userEvent.setup()
+    renderApp(['/projects/proj-b/servers'])
+
+    await waitFor(() => {
+      expect(screen.getByText('db-beta')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('link', { name: '计算节点' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/计算节点管理/)).toBeInTheDocument()
+    })
+
+    const vmNavLink = screen.getByRole('link', { name: '虚拟机' })
+    expect(vmNavLink.getAttribute('href')).toBe('/projects/proj-b/servers')
+    expect(screen.getByText(/项目资源 · project-beta/)).toBeInTheDocument()
+  })
+
+  it('distinguishes login 429 messages from non-login 429 rate limits', () => {
+    expect(formatApiError(new ApiError(429, 'login capacity exceeded'))).toContain('登录限流')
+    const downloadLimitMsg = formatApiError(new ApiError(429, 'too many pending downloads'))
+    expect(downloadLimitMsg).toContain('请求过于频繁')
+    expect(downloadLimitMsg).not.toContain('登录限流')
   })
 })

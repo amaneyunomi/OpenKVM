@@ -15,6 +15,8 @@ type App struct {
 	jobs   *worker.Worker
 	hostMu sync.Mutex
 	logins chan struct{}
+	// Short-lived image download tickets, kept only in this process.
+	tickets downloadTickets
 }
 
 func New(metadata *store.Store, host *libvirt.Driver) *App {

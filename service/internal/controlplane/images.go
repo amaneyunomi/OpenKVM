@@ -128,10 +128,15 @@ func (a *App) download(w http.ResponseWriter, req *http.Request) error {
 		return err
 	}
 	defer f.Close()
+	name := img.ID + "." + domain.DiskFormat(img.Spec.ImageFormat)
+	serveImage(w, req, f, img, `attachment; filename="`+name+`"`)
+	return nil
+}
+
+// serveImage streams the stored bytes with ETag and Range support.
+func serveImage(w http.ResponseWriter, req *http.Request, f *os.File, img domain.Resource, disposition string) {
 	w.Header().Set("ETag", `"`+img.SHA256+`"`)
 	w.Header().Set("Content-Type", "application/octet-stream")
-	name := img.ID + "." + domain.DiskFormat(img.Spec.ImageFormat)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	http.ServeContent(w, req, name, img.Created, f)
-	return nil
+	w.Header().Set("Content-Disposition", disposition)
+	http.ServeContent(w, req, "", img.Created, f)
 }

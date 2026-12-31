@@ -63,6 +63,7 @@ type fileConfig struct {
 	RouterUplinkReserve *uint32          `json:"router_uplink_reserve"`
 	OVNMigrationMultiFD *bool            `json:"ovn_migration_multifd"`
 	OVNUDPRecovery      *bool            `json:"ovn_udp_recovery"`
+	CPUModel            *string          `json:"cpu_model"`
 }
 
 func readConfigFile(path string) (fileConfig, error) {

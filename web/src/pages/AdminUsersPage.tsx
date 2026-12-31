@@ -1,5 +1,29 @@
 import React, { useState } from 'react'
-import { KeyRound, Plus, RefreshCw, Trash2, UserCheck, UserX, Users } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  FormControlLabel,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined'
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlined'
+import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined'
 import { api } from '../api/endpoints'
 import { formatApiError } from '../api/client'
 import type { User } from '../api/types'
@@ -8,6 +32,7 @@ import { useToast } from '../contexts/ToastContext'
 import { useScopedQuery } from '../hooks/useScopedQuery'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 
 export function AdminUsersPage() {
   const { token, user: currentUser } = useAuth()
@@ -38,11 +63,9 @@ export function AdminUsersPage() {
 
   if (!currentUser?.admin) {
     return (
-      <div className="page">
-        <div className="alert-banner alert-warning" role="alert">
-          <div>权限不足 (403)：仅管理员可管理平台用户。</div>
-        </div>
-      </div>
+      <Alert severity="warning" role="alert">
+        权限不足 (403)：仅管理员可管理平台用户。
+      </Alert>
     )
   }
 
@@ -81,7 +104,9 @@ export function AdminUsersPage() {
       await api.updateUser(token, target.id, { disabled: !target.disabled })
       pushToast({
         kind: 'info',
-        title: !target.disabled ? `已停用账号并撤销其会话: ${target.name}` : `已启用账号: ${target.name}`,
+        title: !target.disabled
+          ? `已停用账号并撤销其会话: ${target.name}`
+          : `已启用账号: ${target.name}`,
       })
       await reload()
     } catch (err) {
@@ -132,37 +157,34 @@ export function AdminUsersPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>用户管理 (管理员)</h1>
-          <p className="text-muted">
-            密码长度为 12–1024 字节；修改密码或停用账号会立即撤销该用户的全部会话。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setFormError(null)
-              setCreateOpen(true)
-            }}
-          >
-            <Plus size={15} />
-            <span>创建用户</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="用户管理 (管理员)"
+        subtitle="密码长度为 12–1024 字节；修改密码或停用账号会立即撤销该用户的全部会话。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setFormError(null)
+                setCreateOpen(true)
+              }}
+            >
+              创建用户
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -171,131 +193,153 @@ export function AdminUsersPage() {
       ) : !users || users.length === 0 ? (
         <EmptyState title="暂无用户" />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>用户名 / ID</th>
-                <th>角色</th>
-                <th>状态</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 640 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>用户名 / ID</TableCell>
+                <TableCell>角色</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {users.map((u) => {
                 const isSelf = u.id === currentUser.id
                 return (
-                  <tr key={u.id}>
-                    <td>
-                      <div className="row-title">
-                        <Users size={15} />
-                        <strong>{u.name}</strong>
-                        {isSelf && <span className="badge badge-info">当前登录</span>}
-                      </div>
+                  <TableRow key={u.id} hover>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                        <PeopleOutlineIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {u.name}
+                        </Typography>
+                        {isSelf && (
+                          <Chip
+                            size="small"
+                            color="info"
+                            variant="outlined"
+                            label="当前登录"
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                        )}
+                      </Stack>
                       <code className="mono-id">{u.id}</code>
-                    </td>
-                    <td>
-                      <span className={`badge ${u.admin ? 'badge-warning' : 'badge-neutral'}`}>
-                        {u.admin ? '管理员 (admin)' : '普通成员'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${u.disabled ? 'badge-danger' : 'badge-success'}`}>
-                        {u.disabled ? '已停用' : '正常'}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-secondary"
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={u.admin ? 'warning' : 'default'}
+                        label={u.admin ? '管理员 (admin)' : '普通成员'}
+                        sx={{ height: 24, fontSize: '0.75rem' }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={u.disabled ? 'error' : 'success'}
+                        label={u.disabled ? '已停用' : '正常'}
+                        sx={{ height: 24, fontSize: '0.75rem' }}
+                      />
+                    </TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="secondary"
+                          startIcon={<VpnKeyOutlinedIcon fontSize="small" />}
                           onClick={() => {
                             setResetTarget(u)
                             setResetPassword('')
                             setFormError(null)
                           }}
                         >
-                          <KeyRound size={12} />
-                          <span>改密</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-secondary"
+                          改密
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="secondary"
+                          startIcon={
+                            u.disabled ? (
+                              <HowToRegOutlinedIcon fontSize="small" />
+                            ) : (
+                              <PersonOffOutlinedIcon fontSize="small" />
+                            )
+                          }
                           disabled={busyId === u.id || isSelf}
                           onClick={() => void handleToggleDisabled(u)}
                         >
-                          {u.disabled ? <UserCheck size={12} /> : <UserX size={12} />}
-                          <span>{u.disabled ? '启用' : '停用'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-danger-outline"
+                          {u.disabled ? '启用' : '停用'}
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="error"
+                          startIcon={<DeleteOutlineIcon fontSize="small" />}
                           disabled={busyId === u.id || isSelf}
                           onClick={() => void handleDelete(u)}
                         >
-                          <Trash2 size={12} />
-                          <span>删除</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                          删除
+                        </Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Modal open={createOpen} title="创建新用户" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="user-name">用户名</label>
-            <input
+        <Box component="form" onSubmit={handleCreate}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="user-name"
-              type="text"
+              label="用户名"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如 alice"
               required
             />
-          </div>
-          <div className="field">
-            <label htmlFor="user-pw">初始密码 (至少 12 字节)</label>
-            <input
+            <TextField
               id="user-pw"
+              label="初始密码 (至少 12 字节)"
               type="password"
-              minLength={12}
+              slotProps={{ htmlInput: { minLength: 12 } }}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-          </div>
-          <label className="checkbox-pill">
-            <input
-              type="checkbox"
-              checked={isAdmin}
-              onChange={(e) => setIsAdmin(e.target.checked)}
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={isAdmin}
+                  onChange={(e) => setIsAdmin(e.target.checked)}
+                />
+              }
+              label="授予平台管理员权限 (admin)"
             />
-            <span>授予平台管理员权限 (admin)</span>
-          </label>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '创建中…' : '创建用户'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '创建中…' : '创建用户'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
 
       <Modal
@@ -303,37 +347,33 @@ export function AdminUsersPage() {
         title={`重置密码: ${resetTarget?.name ?? ''}`}
         onClose={() => setResetTarget(null)}
       >
-        <form onSubmit={handleResetPassword} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="reset-pw">新密码 (12–1024 字节)</label>
-            <input
+        <Box component="form" onSubmit={handleResetPassword}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="reset-pw"
+              label="新密码 (12–1024 字节)"
               type="password"
-              minLength={12}
+              slotProps={{ htmlInput: { minLength: 12 } }}
               value={resetPassword}
               onChange={(e) => setResetPassword(e.target.value)}
               required
             />
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setResetTarget(null)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '提交中…' : '确认改密'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setResetTarget(null)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '提交中…' : '确认改密'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }

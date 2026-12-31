@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"openkvm/internal/domain"
@@ -21,8 +22,33 @@ func TestDefinitionEscapesDiskPath(t *testing.T) {
 	h := Driver{dir: filepath.Join(t.TempDir(), "a&b")}
 	vm := domain.Resource{Kind: "servers", ID: domain.NewID(), Spec: domain.Spec{NetworkID: domain.NewID(), MemoryMiB: 512, VCPUs: 1}}
 	buf, e := h.definition(vm, "")
-	if e != nil || !bytes.Contains(buf.Bytes(), []byte("a&amp;b")) {
+	if e != nil || !bytes.Contains(buf.Bytes(), []byte("a&amp;b")) || !bytes.Contains(buf.Bytes(), []byte(`<cpu mode="host-passthrough"/>`)) {
 		t.Fatal(buf, e)
+	}
+}
+
+func TestCPUModelDefinitionAndValidation(t *testing.T) {
+	for _, bad := range []string{"-flag", "EPYC<bad>", "EPYC v1", strings.Repeat("a", 65)} {
+		if _, err := ParseCPUModel(bad); err == nil {
+			t.Fatalf("accepted invalid CPU model %q", bad)
+		}
+	}
+	vm := domain.Resource{Kind: domain.KindServer, ID: domain.NewID(), Spec: domain.Spec{NetworkID: domain.NewID(), MemoryMiB: 512, VCPUs: 1}}
+	for _, tc := range []struct{ raw, wantXML string }{
+		{"", `<cpu mode="host-passthrough"/>`},
+		{"host-passthrough", `<cpu mode="host-passthrough"/>`},
+		{"host-model", `<cpu mode="host-model"/>`},
+		{"EPYC", `<cpu mode="custom" match="exact"><model fallback="forbid">EPYC</model></cpu>`},
+	} {
+		model, err := ParseCPUModel(tc.raw)
+		if err != nil {
+			t.Fatal(tc.raw, err)
+		}
+		h := Driver{dir: t.TempDir()}
+		buf, err := h.WithCPUModel(model).definition(vm, "")
+		if err != nil || !bytes.Contains(buf.Bytes(), []byte(tc.wantXML)) {
+			t.Fatalf("model %q produced %s (%v)", tc.raw, buf.String(), err)
+		}
 	}
 }
 

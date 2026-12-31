@@ -1,6 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Network, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import ReplayIcon from '@mui/icons-material/Replay'
 import { api } from '../api/endpoints'
 import { ApiError, formatApiError } from '../api/client'
 import type { Resource } from '../api/types'
@@ -10,6 +31,7 @@ import { useScopedQuery } from '../hooks/useScopedQuery'
 import { ResourceStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { formatTime } from '../utils/format'
 
 export function NetworksPage() {
@@ -136,34 +158,31 @@ export function NetworksPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>项目网络</h1>
-          <p className="text-muted">
-            控制端配置了 OVN 北向库时默认创建跨节点 OVN 网络，也可显式指定节点本地 NAT 网络。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus size={15} />
-            <span>创建网络</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="项目网络"
+        subtitle="控制端配置了 OVN 北向库时默认创建跨节点 OVN 网络，也可显式指定节点本地 NAT 网络。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setCreateOpen(true)}
+            >
+              创建网络
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -174,141 +193,152 @@ export function NetworksPage() {
           title="该项目下暂无网络"
           description="创建网络并等待其变为 ready 后即可创建虚拟机。"
           action={
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
               onClick={() => setCreateOpen(true)}
             >
-              <Plus size={15} />
-              <span>创建网络</span>
-            </button>
+              创建网络
+            </Button>
           }
         />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>名称 / ID</th>
-                <th>状态</th>
-                <th>模式</th>
-                <th>分配子网 (CIDR)</th>
-                <th>节点副本 (network_nodes)</th>
-                <th>路由器上联 IP</th>
-                <th>创建时间</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 820 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>名称 / ID</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell>模式</TableCell>
+                <TableCell>分配子网 (CIDR)</TableCell>
+                <TableCell>节点副本 (network_nodes)</TableCell>
+                <TableCell>路由器上联 IP</TableCell>
+                <TableCell>创建时间</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {networks.map((net) => (
-                <tr key={net.id}>
-                  <td>
-                    <div className="row-title">
-                      <Network size={15} />
-                      <strong>{net.name}</strong>
-                    </div>
+                <TableRow key={net.id} hover>
+                  <TableCell>
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                      <HubOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {net.name}
+                      </Typography>
+                    </Stack>
                     <code className="mono-id">{net.id}</code>
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <ResourceStatusBadge status={net.status} operation={net.operation} />
-                    {net.error && <div className="inline-error">{net.error}</div>}
-                  </td>
-                  <td>
-                    <span className="badge badge-outline">
-                      {(net.spec.network_mode || 'nat').toUpperCase()}
-                    </span>
-                  </td>
-                  <td>
+                    {net.error && (
+                      <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
+                        {net.error}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={(net.spec.network_mode || 'nat').toUpperCase()}
+                      sx={{ height: 22, fontSize: '0.72rem' }}
+                    />
+                  </TableCell>
+                  <TableCell>
                     <code className="mono-id">{net.cidr || '—'}</code>
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {net.network_nodes === undefined ? (
                       <code className="mono-id">{net.node_id || 'local'}</code>
                     ) : net.network_nodes.length === 0 ? (
-                      <span className="text-muted">[] (待按需重建)</span>
+                      <Typography variant="body2" color="text.secondary">
+                        [] (待按需重建)
+                      </Typography>
                     ) : (
                       <code className="mono-id">{net.network_nodes.join(', ')}</code>
                     )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <code className="mono-id">{net.uplink_ipv4 || '—'}</code>
-                  </td>
-                  <td className="text-muted">{formatTime(net.created_at)}</td>
-                  <td className="text-right">
-                    <div className="row-actions">
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {formatTime(net.created_at)}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
                       {net.status === 'error' && (
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-warning"
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="warning"
+                          startIcon={<ReplayIcon fontSize="small" />}
                           disabled={busyId === net.id}
                           onClick={() => void handleRetry(net)}
                         >
-                          <RotateCcw size={12} />
-                          <span>重试</span>
-                        </button>
+                          重试
+                        </Button>
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-xs btn-danger-outline"
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        startIcon={<DeleteOutlineIcon fontSize="small" />}
                         disabled={busyId === net.id}
                         onClick={() => void handleDelete(net)}
                       >
-                        <Trash2 size={12} />
-                        <span>删除</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                        删除
+                      </Button>
+                    </Stack>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Modal open={createOpen} title="创建项目网络" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="net-name">网络名称</label>
-            <input
+        <Box component="form" onSubmit={handleCreate}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="net-name"
-              type="text"
+              label="网络名称"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如 private"
               required
             />
-          </div>
-          <div className="field">
-            <label htmlFor="net-mode">网络模式 (spec.network_mode)</label>
-            <select
+            <TextField
               id="net-mode"
+              select
+              label="网络模式 (spec.network_mode)"
               value={mode}
               onChange={(e) => setMode(e.target.value as 'default' | 'ovn' | 'nat')}
+              slotProps={{ inputLabel: { shrink: true } }}
             >
-              <option value="default">由控制端决定（配置 OVN 时默认 OVN）</option>
-              <option value="ovn">OVN 跨宿主机逻辑网络 (ovn)</option>
-              <option value="nat">节点本地 libvirt NAT 网络 (nat)</option>
-            </select>
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '提交中…' : '创建网络'}
-            </button>
-          </div>
-        </form>
+              <MenuItem value="default">由控制端决定（配置 OVN 时默认 OVN）</MenuItem>
+              <MenuItem value="ovn">OVN 跨宿主机逻辑网络 (ovn)</MenuItem>
+              <MenuItem value="nat">节点本地 libvirt NAT 网络 (nat)</MenuItem>
+            </TextField>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '提交中…' : '创建网络'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }

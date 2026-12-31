@@ -1,13 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  Play,
-  Plus,
-  PowerOff,
-  RefreshCw,
-  RotateCcw,
-  Server,
-} from 'lucide-react'
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  FormGroup,
+  FormLabel,
+  Grid,
+  Link as MuiLink,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DnsOutlinedIcon from '@mui/icons-material/DnsOutlined'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import ReplayIcon from '@mui/icons-material/Replay'
 import { api } from '../api/endpoints'
 import { formatApiError, isAbortError } from '../api/client'
 import { serverOwnerNode, type PowerAction, type Resource, type ServerCreateSpec } from '../api/types'
@@ -17,7 +37,8 @@ import { useScopedQuery } from '../hooks/useScopedQuery'
 import { PowerStateBadge, ResourceStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
-import { formatBytes, formatMiB, formatTime } from '../utils/format'
+import { PageHeader } from '../components/PageHeader'
+import { formatBytes, formatMiB, formatMiBCompact, formatTime } from '../utils/format'
 
 interface RuntimeEntry {
   powerState?: string | null
@@ -58,7 +79,6 @@ export function ServersPage() {
   const [busyActions, setBusyActions] = useState<Record<string, boolean>>({})
   const [createOpen, setCreateOpen] = useState(false)
 
-  // Clear runtime cache and confirming trackers on project switch
   const powerTimersRef = useRef<number[]>([])
   useEffect(() => {
     setRuntimes({})
@@ -71,7 +91,6 @@ export function ServersPage() {
     }
   }, [scopeKey])
 
-  // Poll server list when any server is pending
   const hasPending = useMemo(
     () => (servers ?? []).some((s) => s.status === 'pending'),
     [servers],
@@ -136,14 +155,13 @@ export function ServersPage() {
     [token, projectId, scopeKey],
   )
 
-  // Fetch initial runtime for ready servers
   const readyIdsKey = useMemo(
     () =>
       (servers ?? [])
-        .filter((s) => s.status === 'ready')
+        .filter((s) => s.status === 'ready' && (!s.project_id || s.project_id === projectId))
         .map((s) => s.id)
         .join(','),
-    [servers],
+    [servers, projectId],
   )
 
   useEffect(() => {
@@ -182,7 +200,6 @@ export function ServersPage() {
             : '正在轮询运行态确认启动结果。',
       })
 
-      // Poll runtime up to 20 attempts (every 1.2s) to confirm power state transition
       let attempts = 0
       const pollConfirm = async () => {
         if (activeScopeRef.current !== reqScope) return
@@ -243,34 +260,31 @@ export function ServersPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>虚拟机列表 {project ? `· ${project.name}` : ''}</h1>
-          <p className="text-muted">
-            资源状态 (`status`) 与 libvirt 实时电源状态 (`runtime.power_state`) 分别展示。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus size={15} />
-            <span>创建虚拟机</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title={`虚拟机列表${project ? ` · ${project.name}` : ''}`}
+        subtitle="资源状态 (status) 与 libvirt 实时电源状态 (runtime.power_state) 分别展示。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setCreateOpen(true)}
+            >
+              创建虚拟机
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -281,57 +295,67 @@ export function ServersPage() {
           title="该项目下暂无虚拟机"
           description="可先上传磁盘镜像或 ISO 并创建网络，然后创建第一台 KVM 虚拟机。"
           action={
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
               onClick={() => setCreateOpen(true)}
             >
-              <Plus size={15} />
-              <span>创建虚拟机</span>
-            </button>
+              创建虚拟机
+            </Button>
           }
         />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>名称 / ID</th>
-                <th>资源状态</th>
-                <th>运行态 (power_state)</th>
-                <th>规格</th>
-                <th>调度节点</th>
-                <th>网络端口 (OVN)</th>
-                <th>创建时间</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 760 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>名称 / ID</TableCell>
+                <TableCell>资源状态</TableCell>
+                <TableCell title="runtime.power_state">运行态</TableCell>
+                <TableCell>规格</TableCell>
+                <TableCell>节点</TableCell>
+                <TableCell>网络端口</TableCell>
+                <TableCell>创建时间</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {servers.map((vm) => {
                 const rt = runtimes[vm.id]
                 const isReady = vm.status === 'ready'
                 const busy = Boolean(busyActions[vm.id])
                 return (
-                  <tr key={vm.id}>
-                    <td>
-                      <Link
+                  <TableRow key={vm.id} hover>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <MuiLink
+                        component={Link}
                         to={`/projects/${encodeURIComponent(projectId)}/servers/${encodeURIComponent(vm.id)}`}
-                        className="row-title-link"
+                        underline="hover"
+                        sx={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 0.75,
+                          fontWeight: 600,
+                        }}
                       >
-                        <Server size={15} />
+                        <DnsOutlinedIcon sx={{ fontSize: 16 }} />
                         <span>{vm.name}</span>
-                      </Link>
-                      <div>
-                        <code className="mono-id">{vm.id}</code>
-                      </div>
-                    </td>
-                    <td>
+                      </MuiLink>
+                      <Box>
+                        <code className="mono-id mono-ellipsis" title={vm.id}>
+                          {vm.id}
+                        </code>
+                      </Box>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <ResourceStatusBadge status={vm.status} operation={vm.operation} />
                       {vm.status === 'error' && vm.error && (
-                        <div className="inline-error">{vm.error}</div>
+                        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5, whiteSpace: 'normal', maxWidth: 220 }}>
+                          {vm.error}
+                        </Typography>
                       )}
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {isReady ? (
                         <PowerStateBadge
                           powerState={rt?.powerState}
@@ -340,81 +364,98 @@ export function ServersPage() {
                           error={rt?.error}
                         />
                       ) : (
-                        <span className="text-muted">待资源就绪</span>
+                        <Typography variant="body2" color="text.secondary">
+                          待资源就绪
+                        </Typography>
                       )}
-                    </td>
-                    <td>
-                      <div className="spec-cell">
-                        <span>{vm.spec.vcpus} vCPU</span>
-                        <span>{formatMiB(vm.spec.memory_mib)}</span>
-                        <span>{vm.spec.disk_gib} GiB 盘</span>
-                      </div>
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }} title={formatMiB(vm.spec.memory_mib)}>
+                      <Stack spacing={0.25}>
+                        <Typography variant="body2">
+                          {vm.spec.vcpus}C · {formatMiBCompact(vm.spec.memory_mib)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {vm.spec.disk_gib} GiB 系统盘
+                        </Typography>
+                      </Stack>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <code className="mono-id">{serverOwnerNode(vm)}</code>
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {vm.port ? (
-                        <div className="spec-cell">
+                        <Stack spacing={0.25}>
                           <code className="mono-id">{vm.port.ipv4}</code>
-                          <code className="mono-id text-muted">{vm.port.mac}</code>
-                        </div>
+                          <code className="mono-id">{vm.port.mac}</code>
+                        </Stack>
                       ) : (
-                        <span className="text-muted">NAT / 无固定端口</span>
+                        <Typography variant="body2" color="text.secondary">
+                          NAT / 动态
+                        </Typography>
                       )}
-                    </td>
-                    <td className="text-muted">{formatTime(vm.created_at)}</td>
-                    <td className="text-right">
-                      <div className="row-actions">
+                    </TableCell>
+                    <TableCell sx={{ minWidth: 86 }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.35 }}>
+                        {formatTime(vm.created_at)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
                         {isReady && (
                           <>
-                            <button
-                              type="button"
-                              className="btn btn-xs btn-success-outline"
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="success"
+                              startIcon={<PlayArrowIcon fontSize="small" />}
                               disabled={busy || rt?.powerState === 'running'}
                               onClick={() => void handleQuickPower(vm, 'start')}
                               title="启动虚拟机 (actions/start)"
                             >
-                              <Play size={12} />
-                              <span>启动</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-xs btn-secondary"
+                              启动
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="secondary"
+                              startIcon={<PowerSettingsNewIcon fontSize="small" />}
                               disabled={busy || rt?.powerState === 'shut off'}
                               onClick={() => void handleQuickPower(vm, 'shutdown')}
                               title="正常关机 (actions/shutdown)"
                             >
-                              <PowerOff size={12} />
-                              <span>正常关机</span>
-                            </button>
+                              正常关机
+                            </Button>
                           </>
                         )}
                         {vm.status === 'error' && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-warning"
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<ReplayIcon fontSize="small" />}
                             disabled={busy}
                             onClick={() => void handleRetry(vm)}
                           >
-                            <RotateCcw size={12} />
-                            <span>重试</span>
-                          </button>
+                            重试
+                          </Button>
                         )}
-                        <Link
+                        <Button
+                          component={Link}
                           to={`/projects/${encodeURIComponent(projectId)}/servers/${encodeURIComponent(vm.id)}`}
-                          className="btn btn-xs btn-secondary"
+                          size="small"
+                          variant="outlined"
+                          color="secondary"
                         >
                           详情
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
+                        </Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <CreateServerModal
@@ -426,7 +467,7 @@ export function ServersPage() {
           void reload()
         }}
       />
-    </div>
+    </Box>
   )
 }
 
@@ -577,186 +618,196 @@ function CreateServerModal({
       {depsLoading ? (
         <LoadingState message="正在加载可用镜像、网络和卷…" />
       ) : (
-        <form onSubmit={handleSubmit} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
+        <Box component="form" onSubmit={handleSubmit}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
 
-          <div className="form-grid-2">
-            <div className="field">
-              <label htmlFor="vm-name">虚拟机名称</label>
-              <input
-                id="vm-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="例如 web-01"
-                required
-              />
-            </div>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-name"
+                  label="虚拟机名称"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="例如 web-01"
+                  required
+                />
+              </Grid>
 
-            <div className="field">
-              <label htmlFor="vm-image">就绪镜像</label>
-              <select
-                id="vm-image"
-                value={imageId}
-                onChange={(e) => {
-                  const id = e.target.value
-                  setImageId(id)
-                  const img = images.find((x) => x.id === id)
-                  if (img?.spec.size_bytes) {
-                    const minG = minimumDiskGiB(img)
-                    setDiskGiB((prev) => Math.max(prev, minG))
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-image"
+                  select
+                  label="就绪镜像"
+                  value={imageId}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    setImageId(id)
+                    const img = images.find((x) => x.id === id)
+                    if (img?.spec.size_bytes) {
+                      const minG = minimumDiskGiB(img)
+                      setDiskGiB((prev) => Math.max(prev, minG))
+                    }
+                  }}
+                  slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                  helperText={
+                    selectedImage?.spec.image_format === 'iso'
+                      ? '将在空系统盘上安装。创建后打开虚拟机详情中的 noVNC 控制台。'
+                      : undefined
                   }
-                }}
-                required
-              >
-                {images.length === 0 && <option value="">无就绪镜像</option>}
-                {images.map((img) => (
-                  <option key={img.id} value={img.id}>
-                    {img.name} ({(img.spec.image_format || 'raw').toUpperCase()}, {formatBytes(img.spec.size_bytes)})
-                  </option>
-                ))}
-              </select>
-              {selectedImage?.spec.image_format === 'iso' && <p className="text-muted">将在空系统盘上安装。创建后打开虚拟机详情中的 noVNC 控制台。</p>}
-            </div>
+                  required
+                >
+                  {images.length === 0 && <MenuItem value="">无就绪镜像</MenuItem>}
+                  {images.map((img) => (
+                    <MenuItem key={img.id} value={img.id}>
+                      {img.name} ({(img.spec.image_format || 'raw').toUpperCase()}, {formatBytes(img.spec.size_bytes)})
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
 
-            <div className="field">
-              <label htmlFor="vm-network">就绪网络</label>
-              <select
-                id="vm-network"
-                value={networkId}
-                onChange={(e) => setNetworkId(e.target.value)}
-                required
-              >
-                {networks.length === 0 && <option value="">无就绪网络</option>}
-                {networks.map((net) => (
-                  <option key={net.id} value={net.id}>
-                    {net.name} ({net.spec.network_mode || 'nat'} · {net.cidr || '—'})
-                  </option>
-                ))}
-              </select>
-            </div>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-network"
+                  select
+                  label="就绪网络"
+                  value={networkId}
+                  onChange={(e) => setNetworkId(e.target.value)}
+                  slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                  required
+                >
+                  {networks.length === 0 && <MenuItem value="">无就绪网络</MenuItem>}
+                  {networks.map((net) => (
+                    <MenuItem key={net.id} value={net.id}>
+                      {net.name} ({net.spec.network_mode || 'nat'} · {net.cidr || '—'})
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
 
-            <div className="field">
-              <label htmlFor="vm-vcpus">vCPU (1–256)</label>
-              <input
-                id="vm-vcpus"
-                type="number"
-                min={1}
-                max={256}
-                value={vcpus}
-                onChange={(e) => setVcpus(Number(e.target.value))}
-                required
-              />
-            </div>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-vcpus"
+                  label="vCPU (1–256)"
+                  type="number"
+                  slotProps={{ htmlInput: { min: 1, max: 256 } }}
+                  value={vcpus}
+                  onChange={(e) => setVcpus(Number(e.target.value))}
+                  required
+                />
+              </Grid>
 
-            <div className="field">
-              <label htmlFor="vm-memory">内存 MiB (128–4194304)</label>
-              <input
-                id="vm-memory"
-                type="number"
-                min={128}
-                max={4194304}
-                step={128}
-                value={memoryMiB}
-                onChange={(e) => setMemoryMiB(Number(e.target.value))}
-                required
-              />
-            </div>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-memory"
+                  label="内存 MiB (128–4194304)"
+                  type="number"
+                  slotProps={{ htmlInput: { min: 128, max: 4194304, step: 128 } }}
+                  value={memoryMiB}
+                  onChange={(e) => setMemoryMiB(Number(e.target.value))}
+                  required
+                />
+              </Grid>
 
-            <div className="field">
-              <label htmlFor="vm-disk">
-                系统盘 GiB (至少 {minRequiredDiskGiB} GiB)
-              </label>
-              <input
-                id="vm-disk"
-                type="number"
-                min={minRequiredDiskGiB}
-                max={65536}
-                value={diskGiB}
-                onChange={(e) => setDiskGiB(Number(e.target.value))}
-                required
-              />
-            </div>
-          </div>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  id="vm-disk"
+                  label={`系统盘 GiB (至少 ${minRequiredDiskGiB} GiB)`}
+                  type="number"
+                  slotProps={{ htmlInput: { min: minRequiredDiskGiB, max: 65536 } }}
+                  value={diskGiB}
+                  onChange={(e) => setDiskGiB(Number(e.target.value))}
+                  required
+                />
+              </Grid>
+            </Grid>
 
-          <div className="field">
-            <label htmlFor="vm-ssh">SSH 公钥（可选，注入 cloud-init NoCloud 种子盘）</label>
-            <textarea
+            <TextField
               id="vm-ssh"
+              label="SSH 公钥（可选，注入 cloud-init NoCloud 种子盘）"
+              multiline
               rows={2}
               value={sshPublicKey}
               onChange={(e) => setSshPublicKey(e.target.value)}
               placeholder="ssh-ed25519 AAAA... user@host"
             />
-          </div>
 
-          {volumes.length > 0 && (
-            <div className="field">
-              <label>挂载数据卷（可选，最多 24 个）</label>
-              <div className="checkbox-grid">
-                {volumes.map((v) => (
-                  <label key={v.id} className="checkbox-pill">
-                    <input
-                      type="checkbox"
-                      checked={selectedVolumes.includes(v.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedVolumes((prev) => [...prev, v.id])
-                        } else {
-                          setSelectedVolumes((prev) => prev.filter((id) => id !== v.id))
-                        }
-                      }}
+            {volumes.length > 0 && (
+              <Box>
+                <FormLabel component="legend" sx={{ fontSize: '0.82rem', mb: 0.5 }}>
+                  挂载数据卷（可选，最多 24 个）
+                </FormLabel>
+                <FormGroup row>
+                  {volumes.map((v) => (
+                    <FormControlLabel
+                      key={v.id}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={selectedVolumes.includes(v.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedVolumes((prev) => [...prev, v.id])
+                            } else {
+                              setSelectedVolumes((prev) => prev.filter((id) => id !== v.id))
+                            }
+                          }}
+                        />
+                      }
+                      label={`${v.name} (${v.spec.disk_gib} GiB)`}
                     />
-                    <span>
-                      {v.name} ({v.spec.disk_gib} GiB)
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
+                  ))}
+                </FormGroup>
+              </Box>
+            )}
 
-          {isOVNNetwork && securityGroups.length > 0 && (
-            <div className="field">
-              <label>绑定安全组（OVN 网络可选）</label>
-              <div className="checkbox-grid">
-                {securityGroups.map((sg) => (
-                  <label key={sg.id} className="checkbox-pill">
-                    <input
-                      type="checkbox"
-                      checked={selectedGroups.includes(sg.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedGroups((prev) => [...prev, sg.id])
-                        } else {
-                          setSelectedGroups((prev) => prev.filter((id) => id !== sg.id))
-                        }
-                      }}
+            {isOVNNetwork && securityGroups.length > 0 && (
+              <Box>
+                <FormLabel component="legend" sx={{ fontSize: '0.82rem', mb: 0.5 }}>
+                  绑定安全组（OVN 网络可选）
+                </FormLabel>
+                <FormGroup row>
+                  {securityGroups.map((sg) => (
+                    <FormControlLabel
+                      key={sg.id}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={selectedGroups.includes(sg.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedGroups((prev) => [...prev, sg.id])
+                            } else {
+                              setSelectedGroups((prev) => prev.filter((id) => id !== sg.id))
+                            }
+                          }}
+                        />
+                      }
+                      label={sg.name}
                     />
-                    <span>{sg.name}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
+                  ))}
+                </FormGroup>
+              </Box>
+            )}
 
-          <div className="modal-actions-end">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              取消
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting || images.length === 0 || networks.length === 0}
-            >
-              {submitting ? '正在提交…' : '创建虚拟机'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={onClose}>
+                取消
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={submitting || images.length === 0 || networks.length === 0}
+              >
+                {submitting ? '正在提交…' : '创建虚拟机'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       )}
     </Modal>
   )

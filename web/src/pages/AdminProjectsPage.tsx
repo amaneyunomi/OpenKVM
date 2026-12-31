@@ -1,6 +1,25 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FolderKanban, Plus, RefreshCw, Settings, Trash2 } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import { api } from '../api/endpoints'
 import { formatApiError } from '../api/client'
 import type { Project } from '../api/types'
@@ -8,6 +27,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { EmptyState, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { formatMiB } from '../utils/format'
 
 export function AdminProjectsPage() {
@@ -22,11 +42,9 @@ export function AdminProjectsPage() {
 
   if (!user?.admin) {
     return (
-      <div className="page">
-        <div className="alert-banner alert-warning" role="alert">
-          <div>权限不足 (403)：仅管理员可创建或删除项目。</div>
-        </div>
-      </div>
+      <Alert severity="warning" role="alert">
+        权限不足 (403)：仅管理员可创建或删除项目。
+      </Alert>
     )
   }
 
@@ -67,132 +85,130 @@ export function AdminProjectsPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>项目管理 (管理员)</h1>
-          <p className="text-muted">
-            创建租户项目、删除空项目，或进入项目概览管理成员资格与配额限额。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void refreshProjects().catch(() => undefined)}
-            disabled={projectsLoading}
-          >
-            <RefreshCw size={15} className={projectsLoading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setFormError(null)
-              setCreateOpen(true)
-            }}
-          >
-            <Plus size={15} />
-            <span>新建项目</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="项目管理 (管理员)"
+        subtitle="创建租户项目、删除空项目，或进入项目概览管理成员资格与配额限额。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={projectsLoading ? 'spin' : ''} />}
+              onClick={() => void refreshProjects().catch(() => undefined)}
+              disabled={projectsLoading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setFormError(null)
+                setCreateOpen(true)
+              }}
+            >
+              新建项目
+            </Button>
+          </>
+        }
+      />
 
       {projectsLoading && projects.length === 0 ? (
         <LoadingState message="正在读取项目列表…" />
       ) : projects.length === 0 ? (
         <EmptyState title="暂无项目" />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>名称 / ID</th>
-                <th>成员数</th>
-                <th>计算配额上限</th>
-                <th>存储 / 网络上限</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 680 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>名称 / ID</TableCell>
+                <TableCell>成员数</TableCell>
+                <TableCell>计算配额上限</TableCell>
+                <TableCell>存储 / 网络上限</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {projects.map((proj) => (
-                <tr key={proj.id}>
-                  <td>
-                    <div className="row-title">
-                      <FolderKanban size={15} />
-                      <strong>{proj.name}</strong>
-                    </div>
+                <TableRow key={proj.id} hover>
+                  <TableCell>
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                      <FolderOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {proj.name}
+                      </Typography>
+                    </Stack>
                     <code className="mono-id">{proj.id}</code>
-                  </td>
-                  <td>{Object.keys(proj.members || {}).length} 人</td>
-                  <td>
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{Object.keys(proj.members || {}).length} 人</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     {proj.quota.servers} 台 · {proj.quota.vcpus} vCPU ·{' '}
                     {formatMiB(proj.quota.memory_mib)}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     {proj.quota.disk_gib} GiB · {proj.quota.networks} 网络 ·{' '}
                     {proj.quota.floating_ips} 浮动 IP
-                  </td>
-                  <td className="text-right">
-                    <div className="row-actions">
-                      <Link
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
+                      <Button
+                        component={Link}
                         to={`/projects/${encodeURIComponent(proj.id)}/overview`}
-                        className="btn btn-xs btn-secondary"
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<SettingsOutlinedIcon fontSize="small" />}
                       >
-                        <Settings size={12} />
-                        <span>成员与配额</span>
-                      </Link>
-                      <button
-                        type="button"
-                        className="btn btn-xs btn-danger-outline"
+                        成员与配额
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        startIcon={<DeleteOutlineIcon fontSize="small" />}
                         disabled={busyId === proj.id}
                         onClick={() => void handleDelete(proj)}
                       >
-                        <Trash2 size={12} />
-                        <span>删除空项目</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                        删除空项目
+                      </Button>
+                    </Stack>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Modal open={createOpen} title="新建项目" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="proj-name">项目名称</label>
-            <input
+        <Box component="form" onSubmit={handleCreate}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="proj-name"
-              type="text"
+              label="项目名称"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如 team-a"
               required
             />
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '创建中…' : '创建项目'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '创建中…' : '创建项目'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }

@@ -1,6 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Globe, Link2, Plus, RefreshCw, RotateCcw, Trash2, Unlink } from 'lucide-react'
+import {
+  Box,
+  Button,
+  Chip,
+  Link as MuiLink,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import LinkIcon from '@mui/icons-material/Link'
+import LinkOffIcon from '@mui/icons-material/LinkOff'
+import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import ReplayIcon from '@mui/icons-material/Replay'
 import { api } from '../api/endpoints'
 import { formatApiError } from '../api/client'
 import type { Resource } from '../api/types'
@@ -10,6 +33,7 @@ import { useScopedQuery } from '../hooks/useScopedQuery'
 import { ResourceStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { formatTime } from '../utils/format'
 
 export function FloatingIPsPage() {
@@ -170,34 +194,31 @@ export function FloatingIPsPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>浮动 IPv4 管理</h1>
-          <p className="text-muted">
-            分配后未绑定地址也计入项目配额；释放前必须先解绑。每台就绪 OVN 虚拟机至多绑定一个浮动 IP。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setAllocOpen(true)}
-          >
-            <Plus size={15} />
-            <span>分配浮动 IP</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="浮动 IPv4 管理"
+        subtitle="分配后未绑定地址也计入项目配额；释放前必须先解绑。每台就绪 OVN 虚拟机至多绑定一个浮动 IP。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setAllocOpen(true)}
+            >
+              分配浮动 IP
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -208,145 +229,160 @@ export function FloatingIPsPage() {
           title="该项目下暂无浮动 IP"
           description="分配外部 IPv4 地址后，可将其绑定到同项目的就绪 OVN 虚拟机。"
           action={
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
               onClick={() => setAllocOpen(true)}
             >
-              <Plus size={15} />
-              <span>分配浮动 IP</span>
-            </button>
+              分配浮动 IP
+            </Button>
           }
         />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>名称 / ID</th>
-                <th>外部 IPv4</th>
-                <th>状态</th>
-                <th>绑定虚拟机</th>
-                <th>创建时间</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 780 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>名称 / ID</TableCell>
+                <TableCell>外部 IPv4</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell>绑定虚拟机</TableCell>
+                <TableCell>创建时间</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {fips.map((fip) => {
                 const boundId = fip.floating_ip?.server_id
                 const boundServer = (servers ?? []).find((s) => s.id === boundId)
                 return (
-                  <tr key={fip.id}>
-                    <td>
-                      <div className="row-title">
-                        <Globe size={15} />
-                        <strong>{fip.name}</strong>
-                      </div>
+                  <TableRow key={fip.id} hover>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                        <PublicOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {fip.name}
+                        </Typography>
+                      </Stack>
                       <code className="mono-id">{fip.id}</code>
-                    </td>
-                    <td>
-                      <code className="mono-id address-pill">
-                        {fip.floating_ip?.address || '—'}
-                      </code>
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                        label={fip.floating_ip?.address || '—'}
+                        sx={{ fontFamily: 'monospace', height: 24 }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <ResourceStatusBadge status={fip.status} operation={fip.operation} />
-                      {fip.error && <div className="inline-error">{fip.error}</div>}
-                    </td>
-                    <td>
+                      {fip.error && (
+                        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5, whiteSpace: 'normal', maxWidth: 220 }}>
+                          {fip.error}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
                       {boundId ? (
-                        <Link
+                        <MuiLink
+                          component={Link}
                           to={`/projects/${encodeURIComponent(projectId)}/servers/${encodeURIComponent(boundId)}`}
+                          underline="hover"
                         >
                           {boundServer ? `${boundServer.name} (${boundServer.port?.ipv4})` : boundId}
-                        </Link>
+                        </MuiLink>
                       ) : (
-                        <span className="text-muted">未绑定</span>
+                        <Typography variant="body2" color="text.secondary">
+                          未绑定
+                        </Typography>
                       )}
-                    </td>
-                    <td className="text-muted">{formatTime(fip.created_at)}</td>
-                    <td className="text-right">
-                      <div className="row-actions">
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Typography variant="body2" color="text.secondary">
+                        {formatTime(fip.created_at)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
                         {fip.status === 'ready' && !boundId && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-primary"
+                          <Button
+                            size="small"
+                            variant="contained"
+                            startIcon={<LinkIcon fontSize="small" />}
                             onClick={() => {
                               setBindTarget(fip)
                               setSelectedServerId(bindableServers[0]?.id ?? '')
                             }}
                           >
-                            <Link2 size={12} />
-                            <span>绑定 VM</span>
-                          </button>
+                            绑定 VM
+                          </Button>
                         )}
                         {fip.status === 'ready' && boundId && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-secondary"
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="secondary"
+                            startIcon={<LinkOffIcon fontSize="small" />}
                             disabled={busyId === fip.id}
                             onClick={() => void handleUnbind(fip)}
                           >
-                            <Unlink size={12} />
-                            <span>解绑</span>
-                          </button>
+                            解绑
+                          </Button>
                         )}
                         {fip.status === 'error' && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-warning"
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<ReplayIcon fontSize="small" />}
                             disabled={busyId === fip.id}
                             onClick={() => void handleRetry(fip)}
                           >
-                            <RotateCcw size={12} />
-                            <span>重试</span>
-                          </button>
+                            重试
+                          </Button>
                         )}
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-danger-outline"
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="error"
+                          startIcon={<DeleteOutlineIcon fontSize="small" />}
                           disabled={busyId === fip.id || fip.status === 'pending'}
                           onClick={() => void handleRelease(fip)}
                           title={boundId ? '释放前须先解绑（否则服务端返回 409）' : '释放地址'}
                         >
-                          <Trash2 size={12} />
-                          <span>释放</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                          释放
+                        </Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Modal open={allocOpen} title="分配浮动 IPv4" onClose={() => setAllocOpen(false)}>
-        <form onSubmit={handleAllocate} className="stack-form">
-          <div className="field">
-            <label htmlFor="fip-name">名称（可选）</label>
-            <input
+        <Box component="form" onSubmit={handleAllocate}>
+          <Stack spacing={2}>
+            <TextField
               id="fip-name"
-              type="text"
+              label="名称（可选）"
               value={allocName}
               onChange={(e) => setAllocName(e.target.value)}
               placeholder="例如 web-public"
             />
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setAllocOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '分配中…' : '分配地址'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setAllocOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '分配中…' : '分配地址'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
 
       <Modal
@@ -354,43 +390,41 @@ export function FloatingIPsPage() {
         title={`绑定浮动 IP: ${bindTarget?.floating_ip?.address ?? ''}`}
         onClose={() => setBindTarget(null)}
       >
-        <form onSubmit={handleBind} className="stack-form">
-          <div className="field">
-            <label htmlFor="fip-vm-select">选择就绪 OVN 虚拟机</label>
-            <select
+        <Box component="form" onSubmit={handleBind}>
+          <Stack spacing={2}>
+            <TextField
               id="fip-vm-select"
+              select
+              label="选择就绪 OVN 虚拟机"
               value={selectedServerId}
               onChange={(e) => setSelectedServerId(e.target.value)}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
               required
             >
               {bindableServers.length === 0 && (
-                <option value="">无可用的未绑定就绪 OVN 虚拟机</option>
+                <MenuItem value="">无可用的未绑定就绪 OVN 虚拟机</MenuItem>
               )}
               {bindableServers.map((s) => (
-                <option key={s.id} value={s.id}>
+                <MenuItem key={s.id} value={s.id}>
                   {s.name} ({s.port?.ipv4})
-                </option>
+                </MenuItem>
               ))}
-            </select>
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setBindTarget(null)}
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting || !selectedServerId}
-            >
-              {submitting ? '提交中…' : '确认绑定'}
-            </button>
-          </div>
-        </form>
+            </TextField>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setBindTarget(null)}>
+                取消
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={submitting || !selectedServerId}
+              >
+                {submitting ? '提交中…' : '确认绑定'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }

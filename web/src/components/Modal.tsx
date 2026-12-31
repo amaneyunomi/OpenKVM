@@ -1,5 +1,13 @@
-import React, { useEffect } from 'react'
-import { X } from 'lucide-react'
+import React from 'react'
+import {
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Typography,
+} from '@mui/material'
+import CloseIcon from '@mui/icons-material/Close'
 
 export function Modal({
   open,
@@ -18,37 +26,38 @@ export function Modal({
   wide?: boolean
   closeOnEscape?: boolean
 }) {
-  useEffect(() => {
-    if (!open || !closeOnEscape) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, closeOnEscape])
-
-  if (!open) return null
-
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+    <Dialog
+      open={open}
+      onClose={(_event, reason) => {
+        if (!closeOnEscape && reason === 'escapeKeyDown') return
+        onClose()
       }}
+      maxWidth={wide ? 'md' : 'sm'}
+      fullWidth
+      aria-label={title}
     >
-      <div className={`modal-panel ${wide ? 'modal-wide' : ''}`}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭弹窗">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
-        {footer && <div className="modal-footer">{footer}</div>}
-      </div>
-    </div>
+      <DialogTitle
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          py: 1.75,
+          px: 2.5,
+        }}
+      >
+        <Typography component="span" variant="h3" sx={{ fontWeight: 600 }}>
+          {title}
+        </Typography>
+        <IconButton size="small" onClick={onClose} aria-label="关闭弹窗">
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent dividers sx={{ px: 2.5, py: 2.25 }}>
+        {children}
+      </DialogContent>
+      {footer && <DialogActions sx={{ px: 2.5, py: 1.5 }}>{footer}</DialogActions>}
+    </Dialog>
   )
 }

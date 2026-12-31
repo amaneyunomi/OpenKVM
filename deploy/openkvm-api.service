@@ -1,10 +1,11 @@
 [Unit]
 Description=OpenKVM management API
-After=network.target postgresql@18-main.service libvirtd.service virtqemud.socket
+After=network.target postgresql@18-main.service postgresql-18.service postgresql.service libvirtd.service virtqemud.socket
 Wants=postgresql@18-main.service
 
 [Service]
 Type=simple
+Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 EnvironmentFile=/etc/openkvm-native/install.env
 Environment=LIBGUESTFS_BACKEND=direct
 ExecStart=/opt/openkvm-native/current/bin/openkvm -c /etc/openkvm-native/openkvm.json

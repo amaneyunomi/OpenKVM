@@ -20,6 +20,15 @@ export function formatMiB(mib?: number): string {
   return `${mib} MiB`
 }
 
+export function formatMiBCompact(mib?: number): string {
+  if (mib === undefined || mib === null || Number.isNaN(mib)) return '—'
+  if (mib >= 1024) {
+    const gib = mib / 1024
+    return `${Number.isInteger(gib) ? gib : gib.toFixed(1)} GiB`
+  }
+  return `${mib} MiB`
+}
+
 const RFC3339_FRACTION_RE =
   /^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})\.(\d+)(Z|[+-]\d{2}:\d{2})$/i
 

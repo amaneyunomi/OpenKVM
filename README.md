@@ -17,7 +17,7 @@ OpenKVM 是独立运行的 KVM 虚拟化管理平台。它通过 libvirt 管理 
 
 ### 推荐：使用 systemd 一键部署
 
-在支持硬件虚拟化且启用 systemd 的 Linux amd64 宿主机上，从仓库根目录执行以下命令。部署脚本面向 Ubuntu 24.04、26.04 和 Debian 12、13，会自动检测 CPU 虚拟化条件并尝试加载 KVM 内核模块（`kvm` / `kvm_intel` / `kvm_amd`、`tun`、`vhost_net`），自动安装并校验 libvirt/QEMU 运行环境、Nginx 和 PostgreSQL 18，再构建并启动前后端服务。
+在支持硬件虚拟化且启用 systemd 的 Linux amd64 宿主机上，从仓库根目录执行以下命令。脚本会首先检测 CPU 硬件虚拟化与 `/dev/kvm` 条件（不支持 KVM 虚拟化时明确提示无法部署并退出），随后自动识别 Linux 发行版名称、版本号及包管理器（支持 `apt`、`dnf`、`yum`、`zypper`、`pacman`、`apk`）一键安装 KVM/libvirt/QEMU 等所需组件；若系统无受支持包管理器或软件源缺失组件，则自动下载对应发行版官方二进制包解压至 `/opt/openkvm-native/runtime` 直接运行，再构建并启动前后端服务。
 
 ```sh
 # 可选：仅检测当前宿主机是否满足虚拟化条件（不修改系统）
@@ -48,7 +48,7 @@ sudo bash deploy/uninstall-systemd.sh --purge
 
 ### 备选：使用 Docker Compose 部署
 
-在已启用 KVM 的 Linux amd64 宿主机上安装 Docker Compose 和 libvirt（Ubuntu 24.04/26.04 或 Debian 12/13 可直接执行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检查虚拟化条件并安装校验 libvirt/QEMU 运行环境），确认 `virsh -c qemu:///system nodeinfo` 能返回节点信息。从仓库根目录执行：
+在已启用 KVM 的 Linux amd64 宿主机上安装 Docker Compose 和 libvirt（可直接执行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检测虚拟化条件、识别发行版包管理器或使用官方二进制包兜底安装校验 libvirt/QEMU 运行环境），确认 `virsh -c qemu:///system nodeinfo` 能返回节点信息。从仓库根目录执行：
 
 ```sh
 cd deploy

@@ -57,6 +57,7 @@ function writeStoredSession(session: StoredSession | null) {
   try {
     if (!session) {
       sessionStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem('openkvm.activeProject.v1')
     } else {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
     }

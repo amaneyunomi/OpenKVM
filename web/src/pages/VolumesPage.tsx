@@ -1,6 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { HardDrive, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Link as MuiLink,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import ReplayIcon from '@mui/icons-material/Replay'
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
 import { api } from '../api/endpoints'
 import { ApiError, formatApiError } from '../api/client'
 import type { Resource } from '../api/types'
@@ -10,6 +30,7 @@ import { useScopedQuery } from '../hooks/useScopedQuery'
 import { ResourceStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { formatTime } from '../utils/format'
 
 export function VolumesPage() {
@@ -151,34 +172,31 @@ export function VolumesPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>持久化数据卷</h1>
-          <p className="text-muted">
-            可在创建虚拟机时挂载，或在虚拟机关机状态下挂载 / 卸载。删除虚拟机后数据卷继续保留。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus size={15} />
-            <span>创建数据卷</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="持久化数据卷"
+        subtitle="可在创建虚拟机时挂载，或在虚拟机关机状态下挂载 / 卸载。删除虚拟机后数据卷继续保留。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setCreateOpen(true)}
+            >
+              创建数据卷
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -189,134 +207,141 @@ export function VolumesPage() {
           title="该项目下暂无数据卷"
           description="可创建 1–65536 GiB 持久块存储卷并挂载给虚拟机。"
           action={
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
               onClick={() => setCreateOpen(true)}
             >
-              <Plus size={15} />
-              <span>创建数据卷</span>
-            </button>
+              创建数据卷
+            </Button>
           }
         />
       ) : (
-        <div className="table-card">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>名称 / ID</th>
-                <th>状态</th>
-                <th>容量</th>
-                <th>挂载虚拟机</th>
-                <th>创建时间</th>
-                <th className="text-right">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small" sx={{ minWidth: 740 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>名称 / ID</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell>容量</TableCell>
+                <TableCell>挂载虚拟机</TableCell>
+                <TableCell>创建时间</TableCell>
+                <TableCell align="right">操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {volumes.map((vol) => {
                 const srv = attachedServerMap.get(vol.id)
                 return (
-                  <tr key={vol.id}>
-                    <td>
-                      <div className="row-title">
-                        <HardDrive size={15} />
-                        <strong>{vol.name}</strong>
-                      </div>
+                  <TableRow key={vol.id} hover>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                        <StorageOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {vol.name}
+                        </Typography>
+                      </Stack>
                       <code className="mono-id">{vol.id}</code>
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell>
                       <ResourceStatusBadge status={vol.status} operation={vol.operation} />
-                      {vol.error && <div className="inline-error">{vol.error}</div>}
-                    </td>
-                    <td>{vol.spec.disk_gib} GiB</td>
-                    <td>
+                      {vol.error && (
+                        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
+                          {vol.error}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{vol.spec.disk_gib} GiB</TableCell>
+                    <TableCell>
                       {srv ? (
-                        <Link
+                        <MuiLink
+                          component={Link}
                           to={`/projects/${encodeURIComponent(projectId)}/servers/${encodeURIComponent(srv.id)}`}
+                          underline="hover"
                         >
                           {srv.name}
-                        </Link>
+                        </MuiLink>
                       ) : (
-                        <span className="text-muted">未挂载</span>
+                        <Typography variant="body2" color="text.secondary">
+                          未挂载
+                        </Typography>
                       )}
-                    </td>
-                    <td className="text-muted">{formatTime(vol.created_at)}</td>
-                    <td className="text-right">
-                      <div className="row-actions">
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Typography variant="body2" color="text.secondary">
+                        {formatTime(vol.created_at)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: "flex-end" }}>
                         {vol.status === 'error' && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-warning"
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<ReplayIcon fontSize="small" />}
                             disabled={busyId === vol.id}
                             onClick={() => void handleRetry(vol)}
                           >
-                            <RotateCcw size={12} />
-                            <span>重试</span>
-                          </button>
+                            重试
+                          </Button>
                         )}
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-danger-outline"
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="error"
+                          startIcon={<DeleteOutlineIcon fontSize="small" />}
                           disabled={busyId === vol.id}
                           onClick={() => void handleDelete(vol)}
                         >
-                          <Trash2 size={12} />
-                          <span>删除</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                          删除
+                        </Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Modal open={createOpen} title="创建持久化数据卷" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="vol-name">卷名称</label>
-            <input
+        <Box component="form" onSubmit={handleCreate}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="vol-name"
-              type="text"
+              label="卷名称"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如 data-disk"
               required
             />
-          </div>
-          <div className="field">
-            <label htmlFor="vol-size">容量 GiB (1–65536)</label>
-            <input
+            <TextField
               id="vol-size"
+              label="容量 GiB (1–65536)"
               type="number"
-              min={1}
-              max={65536}
+              slotProps={{ htmlInput: { min: 1, max: 65536 } }}
               value={diskGiB}
               onChange={(e) => setDiskGiB(Number(e.target.value))}
               required
             />
-          </div>
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '提交中…' : '创建数据卷'}
-            </button>
-          </div>
-        </form>
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '提交中…' : '创建数据卷'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }

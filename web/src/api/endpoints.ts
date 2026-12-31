@@ -1,7 +1,8 @@
-import { downloadBinary, request, uploadBinaryWithProgress, type UploadProgress } from './client'
+import { request, startBrowserDownload, uploadBinaryWithProgress, type UploadProgress } from './client'
 import type {
   CreateResourceRequests,
   DiskFormat,
+  DownloadTicket,
   GatewayDashboard,
   GatewayEvent,
   GatewayPageParams,
@@ -272,19 +273,18 @@ export const api = {
     )
   },
 
-  downloadImageData(
+  async downloadImageData(
     token: string,
     projectId: string,
     imageId: string,
     filename: string,
     signal?: AbortSignal,
   ) {
-    return downloadBinary(
-      `${p(projectId)}/images/${encodeURIComponent(imageId)}/data`,
-      token,
-      filename,
-      signal,
+    const ticket = await request<DownloadTicket>(
+      `${p(projectId)}/images/${encodeURIComponent(imageId)}/download-tickets`,
+      { method: 'POST', token, signal },
     )
+    startBrowserDownload(ticket.url, filename)
   },
 
   // Security groups

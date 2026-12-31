@@ -69,6 +69,10 @@ func (s *sshConsole) Close() error {
 	return s.cmd.Wait()
 }
 
+func consoleSSHArgs(u *url.URL, path string) []string {
+	return append(sshArgs(u), "-W", path, "--", u.Hostname())
+}
+
 func (h *Driver) OpenConsole(ctx context.Context, id string) (io.ReadWriteCloser, error) {
 	if !uuid.MatchString(id) {
 		return nil, errors.New("invalid domain UUID")
@@ -89,7 +93,7 @@ func (h *Driver) OpenConsole(ctx context.Context, id string) (io.ReadWriteCloser
 		return nil, err
 	}
 	ctx, stop := context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(u), u.Hostname(), "nc", "-U", path)...)
+	cmd := exec.CommandContext(ctx, "ssh", consoleSSHArgs(u, path)...)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		stop()

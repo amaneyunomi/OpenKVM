@@ -1,6 +1,21 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowRight, Lock, Server, User as UserIcon } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  InputAdornment,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import DnsOutlinedIcon from '@mui/icons-material/DnsOutlined'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
+import PersonOutlineIcon from '@mui/icons-material/PersonOutlined'
 import { api } from '../api/endpoints'
 import { formatApiError, isAbortError } from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
@@ -62,92 +77,136 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="login-header">
-          <div className="login-logo">
-            <Server size={24} />
-          </div>
-          <div>
-            <h1>OpenKVM 控制端</h1>
-            <p className="text-muted">KVM / libvirt / OVN 虚拟化管理台</p>
-          </div>
-        </div>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: 2,
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1d4ed8 100%)',
+      }}
+    >
+      <Card
+        elevation={6}
+        variant="elevation"
+        sx={{ width: '100%', maxWidth: 440, borderRadius: 3 }}
+      >
+        <CardContent sx={{ p: 4 }}>
+          <Stack spacing={2.5}>
+            <Stack direction="row" spacing={1.75} sx={{ alignItems: "center" }}>
+              <Box
+                sx={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: 2.5,
+                  bgcolor: 'primary.main',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <DnsOutlinedIcon />
+              </Box>
+              <Box>
+                <Typography variant="h1" component="h1" sx={{ fontSize: '1.35rem' }}>
+                  OpenKVM 控制端
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  KVM / libvirt / OVN 虚拟化管理台
+                </Typography>
+              </Box>
+            </Stack>
 
-        <div className="login-health">
-          <span
-            className={`dot ${
-              health === 'up' ? 'dot-live' : health === 'down' ? 'dot-danger' : ''
-            }`}
-          />
-          <span>
-            控制端健康检查 (/healthz):{' '}
-            {health === 'up'
-              ? '正常 (up)'
-              : health === 'down'
-                ? '无法连接，请确认控制端或代理已启动'
-                : '检查中…'}
-          </span>
-        </div>
+            <Chip
+              size="small"
+              variant="outlined"
+              color={health === 'up' ? 'success' : health === 'down' ? 'error' : 'default'}
+              label={`控制端健康检查 (/healthz): ${
+                health === 'up'
+                  ? '正常 (up)'
+                  : health === 'down'
+                    ? '无法连接，请确认控制端或代理已启动'
+                    : '检查中…'
+              }`}
+              sx={{ justifyContent: 'flex-start', height: 'auto', py: 0.5, '& .MuiChip-label': { whiteSpace: 'normal' } }}
+            />
 
-        {sessionNotice && (
-          <div className="alert-banner alert-warning" role="status">
-            <AlertCircle size={16} />
-            <div>{sessionNotice}</div>
-          </div>
-        )}
+            {sessionNotice && (
+              <Alert severity="warning" role="status">
+                {sessionNotice}
+              </Alert>
+            )}
 
-        {error && (
-          <div className="alert-banner alert-danger" role="alert">
-            <AlertCircle size={16} />
-            <div>{error}</div>
-          </div>
-        )}
+            {error && (
+              <Alert severity="error" role="alert">
+                {error}
+              </Alert>
+            )}
 
-        <form onSubmit={handleSubmit} className="stack-form">
-          <div className="field">
-            <label htmlFor="login-name">用户名</label>
-            <div className="input-with-icon">
-              <UserIcon size={16} />
-              <input
-                id="login-name"
-                type="text"
-                autoComplete="username"
-                placeholder="例如 admin"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={submitting}
-                autoFocus
-              />
-            </div>
-          </div>
+            <Box component="form" onSubmit={handleSubmit}>
+              <Stack spacing={2}>
+                <TextField
+                  id="login-name"
+                  label="用户名"
+                  autoComplete="username"
+                  placeholder="例如 admin"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={submitting}
+                  autoFocus
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PersonOutlineIcon fontSize="small" color="action" />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
 
-          <div className="field">
-            <label htmlFor="login-password">密码</label>
-            <div className="input-with-icon">
-              <Lock size={16} />
-              <input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="输入登录密码"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-              />
-            </div>
-          </div>
+                <TextField
+                  id="login-password"
+                  label="密码"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="输入登录密码"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon fontSize="small" color="action" />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-            <span>{submitting ? '正在登录…' : '登录管理台'}</span>
-            <ArrowRight size={16} />
-          </button>
-        </form>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  endIcon={<ArrowForwardIcon />}
+                  disabled={submitting}
+                >
+                  {submitting ? '正在登录…' : '登录管理台'}
+                </Button>
+              </Stack>
+            </Box>
 
-        <div className="login-footnote">
-          令牌有效期 12 小时，保存在当前标签页会话中。改密或退出后旧令牌将立即失效。
-        </div>
-      </div>
-    </div>
+            <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
+              令牌有效期 12 小时，保存在当前标签页会话中。改密或退出后旧令牌将立即失效。
+            </Typography>
+          </Stack>
+        </CardContent>
+      </Card>
+    </Box>
   )
 }

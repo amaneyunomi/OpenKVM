@@ -1,6 +1,31 @@
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Activity, RefreshCw, Save, UserMinus, UserPlus, Users } from 'lucide-react'
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Grid,
+  LinearProgress,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlined'
+import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined'
+import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { api } from '../api/endpoints'
 import { formatApiError, isAbortError } from '../api/client'
 import type { Quota, QuotaResponse, User } from '../api/types'
@@ -8,6 +33,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useScopedQuery } from '../hooks/useScopedQuery'
 import { ErrorBanner, LoadingState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
 import { formatMiB } from '../utils/format'
 
 const QUOTA_LABELS: { key: keyof Quota; label: string; unit?: string }[] = [
@@ -121,191 +147,226 @@ export function ProjectOverviewPage() {
   const nonMembers = allUsers.filter((u) => !project?.members?.[u.id])
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>项目概览与配额 {project ? `· ${project.name}` : ''}</h1>
-          <p className="text-muted">
-            配额按逻辑容量预留，包括虚拟机系统盘、独立数据卷、按 GiB 向上取整的镜像及未绑定浮动 IP。
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => void reload()}
-          disabled={loading}
-        >
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          <span>刷新</span>
-        </button>
-      </div>
+    <Box>
+      <PageHeader
+        title={`项目概览与配额${project ? ` · ${project.name}` : ''}`}
+        subtitle="配额按逻辑容量预留，包括虚拟机系统盘、独立数据卷、按 GiB 向上取整的镜像及未绑定浮动 IP。"
+        actions={
+          <Button
+            variant="outlined"
+            color="secondary"
+            startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+            onClick={() => void reload()}
+            disabled={loading}
+          >
+            刷新
+          </Button>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
-      {loading && !quotaData ? (
-        <LoadingState message="正在读取项目配额用量…" />
-      ) : quotaData ? (
-        <section className="card section-card">
-          <div className="card-header">
-            <div className="card-title-row">
-              <Activity size={18} />
-              <h2>配额用量 (used / limit)</h2>
-            </div>
-          </div>
+      <Stack spacing={2.5}>
+        {loading && !quotaData ? (
+          <LoadingState message="正在读取项目配额用量…" />
+        ) : quotaData ? (
+          <Card>
+            <CardContent>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
+                <AssessmentOutlinedIcon fontSize="small" color="primary" />
+                <Typography variant="h2" component="h2">
+                  配额用量 (used / limit)
+                </Typography>
+              </Stack>
 
-          <div className="quota-grid">
-            {QUOTA_LABELS.map(({ key, label, unit }) => {
-              const used = quotaData.used[key]
-              const limit = quotaData.limit[key]
-              const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : used > 0 ? 100 : 0
-              return (
-                <div key={key} className="quota-card">
-                  <div className="quota-top">
-                    <span className="quota-label">{label}</span>
-                    <span className="quota-numbers">
-                      <strong>{used}</strong> / {limit} {unit}
-                    </span>
-                  </div>
-                  <div className="progress-track">
-                    <div
-                      className={`progress-fill ${pct >= 90 ? 'progress-danger' : ''}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  {key === 'memory_mib' && (
-                    <div className="quota-sub text-muted">
-                      {formatMiB(used)} / {formatMiB(limit)}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {user?.admin && editingQuota && (
-        <section className="card section-card">
-          <div className="card-header">
-            <div className="card-title-row">
-              <Save size={18} />
-              <h2>调整项目配额 (管理员)</h2>
-            </div>
-          </div>
-          <form onSubmit={handleSaveQuota} className="stack-form">
-            <div className="form-grid-4">
-              {QUOTA_LABELS.map(({ key, label }) => (
-                <div key={key} className="field">
-                  <label htmlFor={`quota-${key}`}>{label}</label>
-                  <input
-                    id={`quota-${key}`}
-                    type="number"
-                    min={0}
-                    value={editingQuota[key]}
-                    onChange={(e) =>
-                      setEditingQuota((prev) =>
-                        prev ? { ...prev, [key]: Math.max(0, Number(e.target.value)) } : prev,
-                      )
-                    }
-                    required
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="modal-actions-end">
-              <button type="submit" className="btn btn-primary" disabled={savingQuota}>
-                {savingQuota ? '保存中…' : '提交完整限额对象'}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      <section className="card section-card">
-        <div className="card-header">
-          <div className="card-title-row">
-            <Users size={18} />
-            <h2>项目成员 ({memberIds.length})</h2>
-          </div>
-        </div>
-
-        {user?.admin && (
-          <div className="inline-form">
-            <div className="field flex-1">
-              <label htmlFor="add-member-select">授予成员资格</label>
-              <select
-                id="add-member-select"
-                value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
-                disabled={memberBusy || nonMembers.length === 0}
-              >
-                <option value="">
-                  {nonMembers.length === 0 ? '所有用户已是成员' : '选择用户…'}
-                </option>
-                {nonMembers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} {u.admin ? '(管理员)' : ''} · {u.id.slice(0, 8)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!selectedUserId || memberBusy}
-              onClick={() => void handleAddMember()}
-            >
-              <UserPlus size={15} />
-              <span>添加成员</span>
-            </button>
-          </div>
-        )}
-
-        {memberIds.length === 0 ? (
-          <p className="text-muted">该项目目前没有显式成员（管理员仍可访问）。</p>
-        ) : (
-          <table className="data-table compact">
-            <thead>
-              <tr>
-                <th>用户</th>
-                <th>用户 ID</th>
-                {user?.admin && <th className="text-right">操作</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {memberIds.map((uid) => {
-                const matched = allUsers.find((u) => u.id === uid)
-                return (
-                  <tr key={uid}>
-                    <td>
-                      <strong>{matched?.name || '成员用户'}</strong>
-                      {matched?.disabled && (
-                        <span className="badge badge-danger ml-2">已停用</span>
-                      )}
-                    </td>
-                    <td>
-                      <code className="mono-id">{uid}</code>
-                    </td>
-                    {user?.admin && (
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-danger-outline"
-                          disabled={memberBusy}
-                          onClick={() => void handleRemoveMember(uid)}
+              <Grid container spacing={2}>
+                {QUOTA_LABELS.map(({ key, label, unit }) => {
+                  const used = quotaData.used[key]
+                  const limit = quotaData.limit[key]
+                  const pct =
+                    limit > 0
+                      ? Math.min(100, Math.round((used / limit) * 100))
+                      : used > 0
+                        ? 100
+                        : 0
+                  return (
+                    <Grid key={key} size={{ xs: 12, sm: 6, lg: 3 }}>
+                      <Paper variant="outlined" sx={{ p: 1.75, bgcolor: '#f8fafc' }}>
+                        <Stack
+                          direction="row"
+                          sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 1 }}
                         >
-                          <UserMinus size={12} />
-                          <span>移除</span>
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                            {label}
+                          </Typography>
+                          <Typography variant="body2">
+                            <strong>{used}</strong> / {limit} {unit}
+                          </Typography>
+                        </Stack>
+                        <LinearProgress
+                          variant="determinate"
+                          value={pct}
+                          color={pct >= 90 ? 'error' : 'primary'}
+                          sx={{ height: 7, borderRadius: 4 }}
+                        />
+                        {key === 'memory_mib' && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: 'block', mt: 0.75 }}
+                          >
+                            {formatMiB(used)} / {formatMiB(limit)}
+                          </Typography>
+                        )}
+                      </Paper>
+                    </Grid>
+                  )
+                })}
+              </Grid>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {user?.admin && editingQuota && (
+          <Card>
+            <CardContent>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
+                <SaveOutlinedIcon fontSize="small" color="primary" />
+                <Typography variant="h2" component="h2">
+                  调整项目配额 (管理员)
+                </Typography>
+              </Stack>
+              <Box component="form" onSubmit={handleSaveQuota}>
+                <Grid container spacing={2}>
+                  {QUOTA_LABELS.map(({ key, label }) => (
+                    <Grid key={key} size={{ xs: 12, sm: 6, md: 3 }}>
+                      <TextField
+                        id={`quota-${key}`}
+                        label={label}
+                        type="number"
+                        slotProps={{ htmlInput: { min: 0 } }}
+                        value={editingQuota[key]}
+                        onChange={(e) =>
+                          setEditingQuota((prev) =>
+                            prev ? { ...prev, [key]: Math.max(0, Number(e.target.value)) } : prev,
+                          )
+                        }
+                        required
+                      />
+                    </Grid>
+                  ))}
+                </Grid>
+                <Stack direction="row" sx={{ justifyContent: "flex-end", mt: 2 }}>
+                  <Button type="submit" variant="contained" disabled={savingQuota}>
+                    {savingQuota ? '保存中…' : '提交完整限额对象'}
+                  </Button>
+                </Stack>
+              </Box>
+            </CardContent>
+          </Card>
         )}
-      </section>
-    </div>
+
+        <Card>
+          <CardContent>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
+              <PeopleOutlineIcon fontSize="small" color="primary" />
+              <Typography variant="h2" component="h2">
+                项目成员 ({memberIds.length})
+              </Typography>
+            </Stack>
+
+            {user?.admin && (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.5}
+                sx={{ alignItems: { xs: 'stretch', sm: 'flex-end' }, mb: 2 }}
+              >
+                <TextField
+                  id="add-member-select"
+                  select
+                  label="授予成员资格"
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(e.target.value)}
+                  disabled={memberBusy || nonMembers.length === 0}
+                  slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                  sx={{ flex: 1 }}
+                >
+                  <MenuItem value="">
+                    {nonMembers.length === 0 ? '所有用户已是成员' : '选择用户…'}
+                  </MenuItem>
+                  {nonMembers.map((u) => (
+                    <MenuItem key={u.id} value={u.id}>
+                      {u.name} {u.admin ? '(管理员)' : ''} · {u.id.slice(0, 8)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Button
+                  variant="contained"
+                  startIcon={<PersonAddOutlinedIcon />}
+                  disabled={!selectedUserId || memberBusy}
+                  onClick={() => void handleAddMember()}
+                >
+                  添加成员
+                </Button>
+              </Stack>
+            )}
+
+            {memberIds.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                该项目目前没有显式成员（管理员仍可访问）。
+              </Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined">
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>用户</TableCell>
+                      <TableCell>用户 ID</TableCell>
+                      {user?.admin && <TableCell align="right">操作</TableCell>}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {memberIds.map((uid) => {
+                      const matched = allUsers.find((u) => u.id === uid)
+                      return (
+                        <TableRow key={uid} hover>
+                          <TableCell>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                {matched?.name || '成员用户'}
+                              </Typography>
+                              {matched?.disabled && (
+                                <Chip size="small" color="error" variant="outlined" label="已停用" />
+                              )}
+                            </Stack>
+                          </TableCell>
+                          <TableCell>
+                            <code className="mono-id">{uid}</code>
+                          </TableCell>
+                          {user?.admin && (
+                            <TableCell align="right">
+                              <Button
+                                size="small"
+                                color="error"
+                                variant="outlined"
+                                startIcon={<PersonRemoveOutlinedIcon fontSize="small" />}
+                                disabled={memberBusy}
+                                onClick={() => void handleRemoveMember(uid)}
+                              >
+                                移除
+                              </Button>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </CardContent>
+        </Card>
+      </Stack>
+    </Box>
   )
 }

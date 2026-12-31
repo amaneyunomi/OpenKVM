@@ -4,7 +4,7 @@
 
 ## 首次启动
 
-1. 在控制宿主机安装并启动 libvirt（Ubuntu 24.04/26.04 或 Debian 12/13 可在仓库根目录运行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检查虚拟化条件并安装校验 libvirt/QEMU），确认 `sudo virsh -c qemu:///system nodeinfo` 和 `sudo virt-host-validate qemu` 能检测到 KVM。控制端挂载 `/run/libvirt` 访问宿主机套接字。用本地 NAT 时需要可用的 NAT、DHCP 和 `clean-traffic` 过滤器。
+1. 在控制宿主机安装并启动 libvirt（可在仓库根目录运行 `sudo bash deploy/install-systemd.sh --virt-only` 自动检查虚拟化条件，并按发行版包管理器或官方二进制包兜底安装校验 libvirt/QEMU），确认 `sudo virsh -c qemu:///system nodeinfo` 和 `sudo virt-host-validate qemu` 能检测到 KVM。控制端挂载 `/run/libvirt` 访问宿主机套接字。用本地 NAT 时需要可用的 NAT、DHCP 和 `clean-traffic` 过滤器。
 2. 从仓库根目录进入部署目录。为控制端准备数据目录，并保证宿主机 QEMU 账号可以遍历目录和访问磁盘文件。
 
    ```sh
@@ -370,7 +370,7 @@ sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "$R"
 
 ### 2026-12-04 管理台发布及无公钥快照创建
 
-保留环境已单独更新 Web 服务。浏览器实际 POST 省略了 `ssh_public_key`，新 CirrOS `cirros-web-release-keyless` 已在 KVM 上启动并保留。新旧管理台在桌面与手机视口的 14 组截图和布局数据一致。验收记录包含镜像上传中断重试、项目隔离、真实 OVN 流量、证据位置以及仍需双节点联调的项目。[发布与收尾验收清单](../docs/acceptance/2026-12-04-web-release.md)
+保留环境已单独更新 Web 服务。浏览器实际 POST 省略了 `ssh_public_key`，新 CirrOS `cirros-web-release-keyless` 已在 KVM 上启动并保留。新旧管理台在桌面与手机视口的 14 组截图和布局数据一致。当时的验收覆盖了镜像上传中断重试、项目隔离、真实 OVN 流量以及仍需双节点联调的项目（详细验收归档未纳入 Git 仓库）。
 
 ## 数据与升级
 

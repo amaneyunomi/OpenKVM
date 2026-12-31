@@ -9,8 +9,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
-    build: { target: 'es2022' },
-    optimizeDeps: { exclude: ['@novnc/novnc'] },
+    build: {
+      target: "es2022",
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            mui: ["@mui/material", "@emotion/react", "@emotion/styled"],
+          },
+        },
+      },
+    },
+    optimizeDeps: { exclude: ["@novnc/novnc"] },
     server: {
       port: 9000,
       proxy: {

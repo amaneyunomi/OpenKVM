@@ -41,6 +41,11 @@ func (h *Driver) WatchGatewayOwners(ctx context.Context, record func(map[string]
 		return err
 	}
 	defer func() { cancel(); _ = cmd.Wait() }()
+	if h.run != nil {
+		if out, probeErr := h.run(watch, nil, "ovn-sbctl", "--timeout=5", "--db="+h.sbDB, "--bare", "--no-heading", "--columns=_uuid", "list", "Port_Binding"); probeErr == nil && strings.TrimSpace(out) == "" {
+			ready()
+		}
+	}
 	decoder := json.NewDecoder(stdout)
 	chassisNames := map[string]string{}
 	tracked := map[string]string{}

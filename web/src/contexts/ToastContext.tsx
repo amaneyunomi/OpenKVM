@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
+import { Alert, AlertTitle, Box, IconButton, Stack } from '@mui/material'
+import CloseIcon from '@mui/icons-material/Close'
 
 export type ToastKind = 'success' | 'error' | 'info' | 'warning'
 
@@ -40,33 +41,56 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-stack" aria-live="polite" aria-label="系统通知">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={`toast-card toast-${toast.kind}`} role="status">
-            <div className="toast-icon">
-              {toast.kind === 'success' ? (
-                <CheckCircle2 size={18} />
-              ) : toast.kind === 'info' ? (
-                <Info size={18} />
-              ) : (
-                <AlertCircle size={18} />
-              )}
-            </div>
-            <div className="toast-body">
-              <div className="toast-title">{toast.title}</div>
-              {toast.detail && <div className="toast-detail">{toast.detail}</div>}
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => dismissToast(toast.id)}
-              aria-label="关闭通知"
+      <Box
+        aria-live="polite"
+        aria-label="系统通知"
+        sx={{
+          position: 'fixed',
+          bottom: 20,
+          right: 20,
+          zIndex: (t) => t.zIndex.snackbar,
+          maxWidth: 420,
+          width: 'calc(100vw - 32px)',
+          pointerEvents: 'none',
+        }}
+      >
+        <Stack spacing={1}>
+          {toasts.map((toast) => (
+            <Alert
+              key={toast.id}
+              severity={toast.kind}
+              variant="filled"
+              role="status"
+              sx={{
+                pointerEvents: 'auto',
+                boxShadow: 4,
+                alignItems: 'flex-start',
+              }}
+              action={
+                <IconButton
+                  size="small"
+                  color="inherit"
+                  onClick={() => dismissToast(toast.id)}
+                  aria-label="关闭通知"
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              }
             >
-              <X size={15} />
-            </button>
-          </div>
-        ))}
-      </div>
+              {toast.detail ? (
+                <>
+                  <AlertTitle sx={{ mb: 0.25, fontSize: '0.875rem', fontWeight: 600 }}>
+                    {toast.title}
+                  </AlertTitle>
+                  <Box sx={{ fontSize: '0.8rem', wordBreak: 'break-word' }}>{toast.detail}</Box>
+                </>
+              ) : (
+                toast.title
+              )}
+            </Alert>
+          ))}
+        </Stack>
+      </Box>
     </ToastContext.Provider>
   )
 }

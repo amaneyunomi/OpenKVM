@@ -45,7 +45,12 @@ func bearer(r *http.Request) string {
 }
 
 func (a *App) as(r *http.Request, write bool, f func(*domain.State, domain.User) error) error {
-	key := bearer(r)
+	return a.asSession(bearer(r), write, f)
+}
+
+// asSession authorizes by the stored session digest. Download tickets keep
+// only this digest, so logout or revocation also invalidates them.
+func (a *App) asSession(key string, write bool, f func(*domain.State, domain.User) error) error {
 	if key == "" {
 		return problem(401, "valid bearer token required")
 	}

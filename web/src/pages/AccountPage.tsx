@@ -1,10 +1,24 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { KeyRound, ShieldCheck } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Divider,
+  Grid,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
+import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined'
 import { api } from '../api/endpoints'
 import { formatApiError } from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import { PageHeader } from '../components/PageHeader'
 import { formatTime } from '../utils/format'
 
 export function AccountPage() {
@@ -47,88 +61,104 @@ export function AccountPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>账号与会话安全</h1>
-          <p className="text-muted">查看当前登录身份、令牌有效期，或修改个人登录密码。</p>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="账号与会话安全"
+        subtitle="查看当前登录身份、令牌有效期，或修改个人登录密码。"
+      />
 
-      <div className="detail-grid-2">
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-row">
-              <ShieldCheck size={18} />
-              <h2>当前会话信息 (/v1/me)</h2>
-            </div>
-          </div>
-          <div className="kv-list">
-            <div className="kv-item">
-              <span className="text-muted">用户名</span>
-              <strong>{user?.name}</strong>
-            </div>
-            <div className="kv-item">
-              <span className="text-muted">用户 ID</span>
-              <code className="mono-id">{user?.id}</code>
-            </div>
-            <div className="kv-item">
-              <span className="text-muted">角色</span>
-              <span>{user?.admin ? '平台管理员 (admin)' : '项目成员'}</span>
-            </div>
-            <div className="kv-item">
-              <span className="text-muted">令牌过期时间</span>
-              <span>{formatTime(expiresAt)}</span>
-            </div>
-          </div>
-        </section>
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
+                <VerifiedUserOutlinedIcon fontSize="small" color="primary" />
+                <Typography variant="h2" component="h2">
+                  当前会话信息 (/v1/me)
+                </Typography>
+              </Stack>
+              <Stack divider={<Divider />} spacing={1.25}>
+                <Stack direction="row" sx={{ justifyContent: "space-between" }} spacing={2}>
+                  <Typography variant="body2" color="text.secondary">
+                    用户名
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {user?.name}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: "space-between" }} spacing={2}>
+                  <Typography variant="body2" color="text.secondary">
+                    用户 ID
+                  </Typography>
+                  <code className="mono-id">{user?.id}</code>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: "space-between" }} spacing={2}>
+                  <Typography variant="body2" color="text.secondary">
+                    角色
+                  </Typography>
+                  <Typography variant="body2">
+                    {user?.admin ? '平台管理员 (admin)' : '项目成员'}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: "space-between" }} spacing={2}>
+                  <Typography variant="body2" color="text.secondary">
+                    令牌过期时间
+                  </Typography>
+                  <Typography variant="body2">{formatTime(expiresAt)}</Typography>
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
 
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-row">
-              <KeyRound size={18} />
-              <h2>修改登录密码</h2>
-            </div>
-          </div>
-          <form onSubmit={handleChangePassword} className="stack-form">
-            {error && (
-              <div className="alert-banner alert-danger" role="alert">
-                <div>{error}</div>
-              </div>
-            )}
-            <div className="field">
-              <label htmlFor="self-pw">新密码 (12–1024 字节)</label>
-              <input
-                id="self-pw"
-                type="password"
-                minLength={12}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="self-pw-confirm">确认新密码</label>
-              <input
-                id="self-pw-confirm"
-                type="password"
-                minLength={12}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-              />
-            </div>
-            <p className="text-muted">
-              修改密码成功后，服务端会撤销当前用户的所有有效令牌，您需要重新登录。
-            </p>
-            <div className="modal-actions-end">
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? '提交中…' : '更新密码'}
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
-    </div>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
+                <VpnKeyOutlinedIcon fontSize="small" color="primary" />
+                <Typography variant="h2" component="h2">
+                  修改登录密码
+                </Typography>
+              </Stack>
+              <Box component="form" onSubmit={handleChangePassword}>
+                <Stack spacing={2}>
+                  {error && (
+                    <Alert severity="error" role="alert">
+                      {error}
+                    </Alert>
+                  )}
+                  <TextField
+                    id="self-pw"
+                    label="新密码 (12–1024 字节)"
+                    type="password"
+                    slotProps={{ htmlInput: { minLength: 12 } }}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                  />
+                  <TextField
+                    id="self-pw-confirm"
+                    label="确认新密码"
+                    type="password"
+                    slotProps={{ htmlInput: { minLength: 12 } }}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                  <Typography variant="body2" color="text.secondary">
+                    修改密码成功后，服务端会撤销当前用户的所有有效令牌，您需要重新登录。
+                  </Typography>
+                  <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+                    <Button type="submit" variant="contained" disabled={submitting}>
+                      {submitting ? '提交中…' : '更新密码'}
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Box>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+    </Box>
   )
 }

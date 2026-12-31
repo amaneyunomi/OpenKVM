@@ -25,6 +25,7 @@ type Driver struct {
 	uri          string
 	ovnDB        string
 	sbDB         string
+	cpuModel     string
 }
 
 func Exec(ctx context.Context, in io.Reader, name string, args ...string) (string, error) {
@@ -107,6 +108,12 @@ func (h *Driver) UDPRecoveryEnabled() bool { return h.udpRecovery }
 func (h *Driver) WithOVN(database string) *Driver {
 	configured := *h
 	configured.ovnDB = database
+	return &configured
+}
+
+func (h *Driver) WithCPUModel(model string) *Driver {
+	configured := *h
+	configured.cpuModel = model
 	return &configured
 }
 

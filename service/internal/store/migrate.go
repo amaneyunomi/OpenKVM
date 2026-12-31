@@ -219,3 +219,38 @@ func migrateGatewayRecords(src *bolt.Tx, dst *sql.Tx) error {
 	_, err := dst.Exec(fmt.Sprintf("ALTER TABLE openkvm.gateway_events ALTER COLUMN id RESTART WITH %d", last+1))
 	return err
 }
+
+// CountBoltResources returns the number of managed resources recorded in an
+// offline bbolt metadata file so uninstall --purge can refuse non-empty stores.
+func CountBoltResources(source string) (int, error) {
+	info, err := os.Stat(source)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, errors.New("source must be a bbolt file")
+	}
+	db, err := bolt.Open(source, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return 0, fmt.Errorf("open metadata database (stop openkvm first): %w", err)
+	}
+	defer db.Close()
+	count := 0
+	err = db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(bucketName))
+		if b == nil {
+			return nil
+		}
+		raw := b.Get([]byte(stateKey))
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return nil
+		}
+		state := domain.NewState()
+		if err := json.Unmarshal(raw, &state); err != nil {
+			return fmt.Errorf("decode metadata: %w", err)
+		}
+		count = len(state.Resources)
+		return nil
+	})
+	return count, err
+}

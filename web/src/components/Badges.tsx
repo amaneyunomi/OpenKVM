@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { Box, Chip, CircularProgress, Stack } from '@mui/material'
 import {
   migrationStageLabel,
   operationLabel,
@@ -13,31 +13,39 @@ export function ResourceStatusBadge({
   status: string
   operation?: string
 }) {
-  const cls =
+  const color: 'success' | 'warning' | 'info' | 'error' | 'default' =
     status === 'ready'
-      ? 'badge badge-success'
+      ? 'success'
       : status === 'pending' || status === 'uploading'
-        ? 'badge badge-warning'
+        ? 'warning'
         : status === 'awaiting_upload'
-          ? 'badge badge-info'
+          ? 'info'
           : status === 'error'
-            ? 'badge badge-danger'
-            : 'badge badge-neutral'
+            ? 'error'
+            : 'default'
 
   const showSpinner = status === 'pending' || status === 'uploading'
 
   return (
-    <span className="badge-group">
-      <span className={cls}>
-        {showSpinner && <Loader2 size={12} className="spin" />}
-        <span>{statusLabel(status)}</span>
-      </span>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+      <Chip
+        size="small"
+        color={color}
+        variant="outlined"
+        icon={showSpinner ? <CircularProgress size={12} color="inherit" /> : undefined}
+        label={statusLabel(status)}
+        sx={{ height: 24, fontSize: '0.75rem' }}
+      />
       {operation && status !== 'ready' && (
-        <span className="badge badge-outline" title="当前或最近操作">
-          {operationLabel(operation)}
-        </span>
+        <Chip
+          size="small"
+          variant="outlined"
+          label={operationLabel(operation)}
+          title="当前或最近操作"
+          sx={{ height: 24, fontSize: '0.75rem', color: 'text.secondary' }}
+        />
       )}
-    </span>
+    </Stack>
   )
 }
 
@@ -54,67 +62,111 @@ export function PowerStateBadge({
 }) {
   if (loading && !powerState) {
     return (
-      <span className="badge badge-neutral">
-        <Loader2 size={12} className="spin" />
-        <span>读取运行态…</span>
-      </span>
+      <Chip
+        size="small"
+        variant="outlined"
+        icon={<CircularProgress size={12} color="inherit" />}
+        label="读取运行态…"
+        sx={{ height: 24, fontSize: '0.75rem' }}
+      />
     )
   }
 
-  const cls =
+  const color: 'success' | 'warning' | 'error' | 'default' =
     powerState === 'running'
-      ? 'badge badge-success'
-      : powerState === 'shut off'
-        ? 'badge badge-neutral'
-        : powerState === 'paused' || powerState === 'pmsuspended' || powerState === 'in shutdown'
-          ? 'badge badge-warning'
-          : powerState === 'crashed'
-            ? 'badge badge-danger'
-            : 'badge badge-outline'
+      ? 'success'
+      : powerState === 'paused' || powerState === 'pmsuspended' || powerState === 'in shutdown'
+        ? 'warning'
+        : powerState === 'crashed'
+          ? 'error'
+          : 'default'
 
   return (
-    <span className="badge-group">
-      <span className={cls}>
-        <span className={`dot ${powerState === 'running' ? 'dot-live' : ''}`} />
-        <span>{powerState ? powerStateLabel(powerState) : '未观测'}</span>
-      </span>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+      <Chip
+        size="small"
+        color={color}
+        variant="outlined"
+        icon={
+          <Box
+            component="span"
+            sx={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              ml: 1,
+              bgcolor:
+                powerState === 'running'
+                  ? 'success.main'
+                  : powerState === 'crashed'
+                    ? 'error.main'
+                    : powerState === 'paused' || powerState === 'pmsuspended' || powerState === 'in shutdown'
+                      ? 'warning.main'
+                      : 'text.disabled',
+            }}
+          />
+        }
+        label={powerState ? powerStateLabel(powerState) : '未观测'}
+        sx={{ height: 24, fontSize: '0.75rem' }}
+      />
       {confirming && (
-        <span className="badge badge-info">
-          <Loader2 size={12} className="spin" />
-          <span>{confirming}</span>
-        </span>
+        <Chip
+          size="small"
+          color="info"
+          variant="outlined"
+          icon={<CircularProgress size={12} color="inherit" />}
+          label={confirming}
+          sx={{ height: 24, fontSize: '0.75rem' }}
+        />
       )}
       {error && !confirming && (
-        <span className="badge badge-danger" title={error}>
-          运行态读取异常
-        </span>
+        <Chip
+          size="small"
+          color="error"
+          variant="outlined"
+          label="运行态读取异常"
+          title={error}
+          sx={{ height: 24, fontSize: '0.75rem' }}
+        />
       )}
-    </span>
+    </Stack>
   )
 }
 
 export function MigrationStageBadge({ stage }: { stage: string }) {
-  const cls =
+  const color: 'success' | 'error' | 'warning' =
     stage === 'succeeded'
-      ? 'badge badge-success'
+      ? 'success'
       : stage === 'rolled_back'
-        ? 'badge badge-danger'
-        : 'badge badge-warning'
+        ? 'error'
+        : 'warning'
   const spinning = stage === 'queued' || stage === 'transferring' || stage === 'committing'
   return (
-    <span className={cls}>
-      {spinning && <Loader2 size={12} className="spin" />}
-      <span>{migrationStageLabel(stage)}</span>
-    </span>
+    <Chip
+      size="small"
+      color={color}
+      variant="outlined"
+      icon={spinning ? <CircularProgress size={12} color="inherit" /> : undefined}
+      label={migrationStageLabel(stage)}
+      sx={{ height: 24, fontSize: '0.75rem' }}
+    />
   )
 }
 
 export function DeliveryStateBadge({ state }: { state: string }) {
-  const cls =
+  const color: 'success' | 'error' | 'warning' =
     state === 'delivered'
-      ? 'badge badge-success'
+      ? 'success'
       : state === 'failed' || state === 'cancelled'
-        ? 'badge badge-danger'
-        : 'badge badge-warning'
-  return <span className={cls}>{state}</span>
+        ? 'error'
+        : 'warning'
+  return (
+    <Chip
+      size="small"
+      color={color}
+      variant="outlined"
+      label={state}
+      sx={{ height: 24, fontSize: '0.75rem' }}
+    />
+  )
 }

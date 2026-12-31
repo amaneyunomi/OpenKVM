@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,22 @@ import (
 
 	"openkvm/internal/domain"
 )
+
+func TestRemoteConsoleSSHArgs(t *testing.T) {
+	u, err := url.Parse("qemu+ssh://operator@[2001:db8::2]:2222/system?no_tty=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := consoleSocket("12345678-1111-4222-8333-000000000001")
+	args := consoleSSHArgs(u, sock)
+	want := []string{
+		"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5",
+		"-p", "2222", "-l", "operator", "-W", sock, "--", "2001:db8::2",
+	}
+	if !slices.Equal(args, want) {
+		t.Fatalf("got %v, want %v", args, want)
+	}
+}
 
 func TestRemoteNodeEndpoint(t *testing.T) {
 	for _, uri := range []string{"qemu+ssh://node-a/system", "qemu+ssh://kvm@[::1]:2200/system"} {

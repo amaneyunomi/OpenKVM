@@ -140,7 +140,7 @@ func TestConfigFile(t *testing.T) {
 		"floating_pool": "198.51.100.96/28", "external_gateway": "198.51.100.1/24",
 		"external_physnet": "public", "gateway_chassis": ["gw2", "gw1"],
 		"gateway_uplinks": [{"chassis":"gw1","interface":"eth1"},{"chassis":"gw2","interface":"eth2"}],
-		"router_uplink_reserve": 2, "ovn_migration_multifd": false, "ovn_udp_recovery": true
+		"router_uplink_reserve": 2, "ovn_migration_multifd": false, "ovn_udp_recovery": true, "cpu_model": "EPYC"
 	}`)
 	cfg, err := loadConfig(path)
 	if err != nil {
@@ -148,7 +148,7 @@ func TestConfigFile(t *testing.T) {
 	}
 	base := filepath.Dir(path)
 	if cfg.listen != ":8443" || cfg.databaseURL != "postgresql://localhost/openkvm" || cfg.adminUsername != "operator" || !cfg.manageAdmin || cfg.adminPassword != "test-password" ||
-		cfg.dataDir != filepath.Join(base, "data") || cfg.certFile != filepath.Join(base, "tls", "cert.pem") || cfg.keyFile != filepath.Join(base, "tls", "key.pem") {
+		cfg.dataDir != filepath.Join(base, "data") || cfg.certFile != filepath.Join(base, "tls", "cert.pem") || cfg.keyFile != filepath.Join(base, "tls", "key.pem") || cfg.cpuModel != "EPYC" {
 		t.Fatal("file listener, storage, credential or TLS settings were not applied")
 	}
 	if cfg.ovnNBDB != "unix:/nb" || cfg.ovnSBDB != "unix:/sb" || cfg.ovnMultiFD || !cfg.udpRecovery ||
@@ -176,7 +176,7 @@ func TestPartialConfigFile(t *testing.T) {
 func TestInvalidConfigFiles(t *testing.T) {
 	for _, body := range []string{"", "null", "[]", "{", "{} {}", "{} trailing", `{"listne":"bad"}`,
 		`{"listen":42}`, `{"ovn_udp_recovery":"true"}`, `{"router_uplink_reserve":-1}`,
-		`{"data_dir":""}`, `{"listen":":8443","tls_cert":"","tls_key":""}`} {
+		`{"data_dir":""}`, `{"listen":":8443","tls_cert":"","tls_key":""}`, `{"cpu_model":"bad model!"}`} {
 		t.Run(body, func(t *testing.T) {
 			if _, err := loadConfig(writeConfig(t, body)); err == nil {
 				t.Fatal("invalid config file accepted")

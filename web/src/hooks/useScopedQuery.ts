@@ -9,10 +9,15 @@ export interface ScopedQueryResult<T> {
   setData: React.Dispatch<React.SetStateAction<T | null>>
 }
 
+interface ScopedState<T> {
+  scope: string
+  value: T
+}
+
 /**
  * Runs a scoped async query keyed by `scopeKey` (e.g. `${token}:${projectId}`).
- * Immediately resets state on scope change, aborts previous in-flight requests,
- * and discards any late responses from an old scope.
+ * Synchronously hides stale data from previous scopes on the very first render
+ * of a new scopeKey, aborts in-flight requests, and discards late responses.
  */
 export function useScopedQuery<T>(
   scopeKey: string,
@@ -20,9 +25,15 @@ export function useScopedQuery<T>(
   options: { enabled?: boolean; resetOnScopeChange?: boolean } = {},
 ): ScopedQueryResult<T> {
   const { enabled = true, resetOnScopeChange = true } = options
-  const [data, setData] = useState<T | null>(null)
+  const [dataState, setDataState] = useState<ScopedState<T | null>>({
+    scope: scopeKey,
+    value: null,
+  })
+  const [errorState, setErrorState] = useState<ScopedState<unknown>>({
+    scope: scopeKey,
+    value: null,
+  })
   const [loading, setLoading] = useState<boolean>(enabled)
-  const [error, setError] = useState<unknown>(null)
 
   const activeScopeRef = useRef<string>(scopeKey)
   activeScopeRef.current = scopeKey
@@ -30,6 +41,21 @@ export function useScopedQuery<T>(
   const controllerRef = useRef<AbortController | null>(null)
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
+
+  const setData: React.Dispatch<React.SetStateAction<T | null>> = useCallback(
+    (action) => {
+      const targetScope = activeScopeRef.current
+      setDataState((prev) => {
+        const base = resetOnScopeChange && prev.scope !== targetScope ? null : prev.value
+        const next =
+          typeof action === 'function'
+            ? (action as (p: T | null) => T | null)(base)
+            : action
+        return { scope: targetScope, value: next }
+      })
+    },
+    [resetOnScopeChange],
+  )
 
   const run = useCallback(async () => {
     if (!enabled) {
@@ -42,7 +68,7 @@ export function useScopedQuery<T>(
     const reqScope = scopeKey
     const seq = ++requestSeqRef.current
     setLoading(true)
-    setError(null)
+    setErrorState({ scope: reqScope, value: null })
     try {
       const result = await fetcherRef.current(controller.signal)
       if (
@@ -52,7 +78,7 @@ export function useScopedQuery<T>(
       ) {
         return
       }
-      setData(result)
+      setDataState({ scope: reqScope, value: result })
     } catch (err) {
       if (
         isAbortError(err) ||
@@ -62,7 +88,7 @@ export function useScopedQuery<T>(
       ) {
         return
       }
-      setError(err)
+      setErrorState({ scope: reqScope, value: err })
     } finally {
       if (
         !controller.signal.aborted &&
@@ -76,14 +102,23 @@ export function useScopedQuery<T>(
 
   useEffect(() => {
     if (resetOnScopeChange) {
-      setData(null)
-      setError(null)
+      setDataState({ scope: scopeKey, value: null })
+      setErrorState({ scope: scopeKey, value: null })
     }
     void run()
     return () => {
       controllerRef.current?.abort()
     }
-  }, [run, resetOnScopeChange])
+  }, [run, resetOnScopeChange, scopeKey])
 
-  return { data, loading, error, reload: run, setData }
+  const scopeMismatch = resetOnScopeChange && dataState.scope !== scopeKey
+  const errorMismatch = resetOnScopeChange && errorState.scope !== scopeKey
+
+  return {
+    data: scopeMismatch ? null : dataState.value,
+    loading: scopeMismatch ? Boolean(enabled) : loading,
+    error: errorMismatch ? null : errorState.value,
+    reload: run,
+    setData,
+  }
 }

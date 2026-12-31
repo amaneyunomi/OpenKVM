@@ -52,7 +52,9 @@ export function formatApiError(err: unknown): string {
       case 422:
         return `节点校验未通过: ${err.message}`
       case 429:
-        return `请求过于频繁（登录限流），请稍后重试: ${err.message}`
+        return err.message.toLowerCase().includes('login')
+          ? `请求过于频繁（登录限流），请稍后重试: ${err.message}`
+          : `请求过于频繁，请稍后重试: ${err.message}`
       case 503:
         return `控制端或宿主机服务暂不可用 (503): ${err.message}`
       default:
@@ -165,30 +167,18 @@ export function uploadBinaryWithProgress<T>(
   })
 }
 
-export async function downloadBinary(
-  path: string,
-  token: string,
-  filename: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(path, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${token}` },
-    signal,
-  })
-  if (!response.ok) {
-    throw responseError(response.status, response.statusText, await response.text(), token)
-  }
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
+// Hands a short-lived, pre-authorized URL to the browser's native download
+// manager so large images stream straight to disk instead of into memory.
+export function startBrowserDownload(url: string, filename: string): void {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.rel = 'noopener noreferrer'
+  a.style.display = 'none'
+  document.body.appendChild(a)
   try {
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
     a.click()
-    a.remove()
   } finally {
-    URL.revokeObjectURL(url)
+    a.remove()
   }
 }

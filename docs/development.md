@@ -91,9 +91,9 @@ OPENKVM_TOKEN="$TOKEN" bash scripts/smoke.sh ./boot.raw
 OPENKVM_TOKEN="$TOKEN" OPENKVM_SMOKE_MIGRATION=1 bash scripts/smoke.sh ./boot.raw
 ```
 
-12 月 4 日早期双节点实验的原始抓包、请求日志、探针及统计脚本保存在 Windows 证据包中。后续复测重新搭建了独立的双节点环境，保留位置和当前测量结果见验收记录。[早期归档](acceptance/2026-12-04-udp-recovery.md) · [当前实验台](acceptance/2026-12-04-source-handover.md)
+12 月 4 日早期双节点实验的原始抓包、请求日志、探针及统计脚本保存在 Windows 证据包中。后续复测重新搭建了独立的双节点环境；早期归档和复测记录均未纳入 Git 仓库。
 
-生产驱动从 `virsh event` 的标准输出按完整行读取通知。命中源域的迁移暂停事件后，立即关闭预连接 nft 命令的输入以提交更新，随后回收监听进程。Linux 回归覆盖已输出通知但尚未退出的客户端，以及缺少换行的截断输出。设置 `OPENKVM_OVN_MIGRATION_MULTIFD=true` 可在支持 MultiFD 的节点上复测双通道内存传输。排查回执乱序时，以来宾写入的读取次序分别核对目标 TAP、网关外网口及外部应用。[逐包定位与上下版对照](acceptance/2026-12-04-udp-cutover.md)
+生产驱动从 `virsh event` 的标准输出按完整行读取通知。命中源域的迁移暂停事件后，立即关闭预连接 nft 命令的输入以提交更新，随后回收监听进程。Linux 回归覆盖已输出通知但尚未退出的客户端，以及缺少换行的截断输出。设置 `OPENKVM_OVN_MIGRATION_MULTIFD=true` 可在支持 MultiFD 的节点上复测双通道内存传输。排查回执乱序时，以来宾写入的读取次序分别核对目标 TAP、网关外网口及外部应用。
 
 worker 先预检目标节点并持久化 `migration.udp_guard`，再安装目标 TAP 的 nftables 表并发布双端绑定。默认由源域的 `Suspended Migrated` 事件通知预连接的目标 nft 进程，将 TAP ifindex 加入就绪集合。目标端的来宾 RARP 同样可以放行。
 
@@ -101,4 +101,4 @@ worker 先预检目标节点并持久化 `migration.udp_guard`，再安装目标
 
 生命周期订阅会跳过其他事件，直到读到本域完整的迁移暂停通知。安装可选的 `source-watch` 后，源端先核对 QEMU 版本、PID、UUID、唯一 TAP、vhost-net 文件描述符以及 OVN 接口归属。TAP 上的经典 BPF 只匹配发往来宾的 IPv4 UDP，每次匹配最多复制一个字节。收到匹配后才加载 tracepoint。QEMU 10.2.1 的源预复制线程在暂停 vCPU 后依次解绑 RX 和 TX，只有 RX 调用成功才会继续解绑 TX。内核观察程序按 PID 命名空间、进程、线程、文件描述符和队列号匹配这两个调用，随后向控制端返回迁移及虚拟机 UUID。最先命中的通知路径记录在控制端日志的 `trigger` 字段。观察进程退出时内核释放本次私有的 tracepoint 和 BPF 映射。[QEMU 预复制](https://github.com/qemu/qemu/blob/v10.2.1/migration/migration.c) · [QEMU vhost 队列解绑](https://github.com/qemu/qemu/blob/v10.2.1/hw/net/vhost_net.c)
 
-目标 helper 核对 TAP 的 OVN iface-id 后安装 TC BPF，使用私有 IFB 的 fq 调度恢复期 UDP。首包立即发送，突发的第二包最早在首包后 4 ms 发出，后续间隔目标为 0.8 ms，单包新增排队预算上限为 8 ms。已有 TAP ingress 或 clsact 时跳过安装并记录告警。传输返回后取消订阅及附加操作，等待退出，再核验归属和转发。提交和回滚均按数据库内的标志撤销队列及临时表。清理失败时保留两端预留并重试，包括重启后已关闭优化开关的情况。部署此次调整需要更新每个候选节点上的 BPF 对象。[逐包对照与 HTTP 排查](acceptance/2026-12-04-http-replay.md)
+目标 helper 核对 TAP 的 OVN iface-id 后安装 TC BPF，使用私有 IFB 的 fq 调度恢复期 UDP。首包立即发送，突发的第二包最早在首包后 4 ms 发出，后续间隔目标为 0.8 ms，单包新增排队预算上限为 8 ms。已有 TAP ingress 或 clsact 时跳过安装并记录告警。传输返回后取消订阅及附加操作，等待退出，再核验归属和转发。提交和回滚均按数据库内的标志撤销队列及临时表。清理失败时保留两端预留并重试，包括重启后已关闭优化开关的情况。部署此次调整需要更新每个候选节点上的 BPF 对象。

@@ -4,7 +4,7 @@
 
 ## systemd 一键部署
 
-在新宿主机的仓库根目录执行 `sudo bash deploy/install-systemd.sh`。需要 amd64、支持硬件虚拟化（Intel VT-x / AMD-V）、systemd 和 APT。脚本会自动检测 CPU 虚拟化标志并加载 KVM/TUN/vhost_net 内核模块（缺少虚拟化支持时给出 BIOS、嵌套虚拟化或 WSL2 的定位提示），安装并校验 QEMU/libvirt 运行环境（含权限与持久主机 UUID 检查）、Nginx 和 PostgreSQL 18，通过 SHA-256 校验指定版本的 Go 和 Node.js，然后从当前源码构建。发行版仓库没有 PostgreSQL 18 时，脚本使用 `postgresql-common` 提供的签名密钥添加 PGDG 软件源。
+在新宿主机的仓库根目录执行 `sudo bash deploy/install-systemd.sh`。需要 Linux amd64、支持硬件虚拟化（Intel VT-x / AMD-V）和 systemd。脚本首先检测 CPU 虚拟化标志与 `/dev/kvm`（不支持 KVM 时直接提示无法部署并退出），然后识别发行版名称、版本号及包管理器（`apt` / `dnf` / `yum` / `zypper` / `pacman` / `apk`）一键安装 KVM/libvirt/QEMU 等组件；若无受支持包管理器或软件源缺失组件，自动下载对应发行版官方预编译二进制包（`.deb` / `.rpm` / `.apk`）解压到 `/opt/openkvm-native/runtime/rootfs` 并在 `/usr/local/bin/` 生成运行封装。全栈模式优先使用 PostgreSQL 18（发行版仓库缺失时在 Debian/Ubuntu 自动添加 PGDG 源；仍不可用时自动回退至内置 bbolt），通过 SHA-256 校验指定版本的 Go 和 Node.js 后从当前源码构建。
 
 - 安装前可运行 `bash deploy/install-systemd.sh --check` 仅检测虚拟化条件与现有 libvirt 状态（不修改系统）。
 - 仅需在宿主机或远端计算节点自动检查虚拟化并安装配置 libvirt/QEMU 运行环境时，可运行 `sudo bash deploy/install-systemd.sh --virt-only`。
@@ -107,6 +107,7 @@ JSON 键名对应下表环境变量去除 `OPENKVM_` 前缀后的小写形式，
 | `OPENKVM_FLOATING_POOL`、`OPENKVM_EXTERNAL_GATEWAY`、`OPENKVM_EXTERNAL_PHYSNET`、`OPENKVM_GATEWAY_CHASSIS` | 启用浮动 IPv4 时一起设置，分别为分配范围、物理网关地址及前缀长度、OVS 物理网络名和网关节点的 OVN system-id 列表。多个 ID 用逗号分隔，最左侧优先 |
 | `OPENKVM_GATEWAY_UPLINKS` | 可选。用 JSON 数组为每个网关配置外网接口和探测位置，启用物理链路与上游 IPv4 健康检查。见下文部署示例 |
 | `OPENKVM_ROUTER_UPLINK_RESERVE` | 默认 1。在浮动 IPv4 池中为新路由器上联保留的空闲地址数。设置时须为正整数并已启用地址池 |
+| `OPENKVM_CPU_MODEL` | 默认 `host-passthrough`。异构 CPU 多节点集群（如 Zen 4 与 Zen 1 混部）可设为各节点共同支持的基线型号（如 `EPYC` 或 `qemu64`），对应 JSON 字段 `cpu_model`，以支持双向在线热迁移 |
 | `OPENKVM_TLS_CERT`、`OPENKVM_TLS_KEY` | 对外监听时同时设置，或在回环地址前部署 TLS 反向代理。代理需要支持流式上传及所需的镜像大小 |
 | `OPENKVM_ADMIN_USERNAME` | 默认为 `admin`。显式指定用户名后，启动时应用配置中的管理凭据。旧部署只指定密码时沿用首次初始化行为 |
 | `OPENKVM_ADMIN_PASSWORD` | 默认为 `admin`。数据库使用 PBKDF2-HMAC-SHA256 保存密码摘要 |
@@ -387,9 +388,9 @@ api "$P/servers/$VM" | jq '{node_id,status,operation,migration}'
 
 预复制期间，目标 TAP 丢弃入站 UDP 副本。控制端预先订阅源域 UUID 的生命周期事件并连接目标节点，读到完整的 `Suspended Migrated` 通知行后立即提交该 TAP 的放行命令，让来宾恢复前到达的 UDP 可以排队。事件缺失或写入失败时，匹配来宾 MAC 的 RARP 仍可触发放行。交接期间仍可能出现丢包及回执乱序。成功或回滚后，后台核实唯一归属和运行端流表，再撤销临时规则。撤销失败时保留两端资源预留并重试。
 
-两端 QEMU 和 libvirt 支持 MultiFD 时，可在控制端设置 `OPENKVM_OVN_MIGRATION_MULTIFD=true` 并重启控制服务，让受 UDP 保护的 OVN 热迁移使用两个并行内存传输通道。默认沿用原传输方式。该选项适用于迁移传输，业务 UDP 和 TCP 探针设置相同。[丢包、回执乱序及最长停顿的逐包对照](acceptance/2026-12-04-udp-cutover.md)
+两端 QEMU 和 libvirt 支持 MultiFD 时，可在控制端设置 `OPENKVM_OVN_MIGRATION_MULTIFD=true` 并重启控制服务，让受 UDP 保护的 OVN 热迁移使用两个并行内存传输通道。默认沿用原传输方式。该选项适用于迁移传输，业务 UDP 和 TCP 探针设置相同。
 
-控制端设置 `OPENKVM_OVN_UDP_RECOVERY=true` 并重启后，受保护的 OVN 热迁移会提前订阅源 QEMU 的切换阶段，并在目标 TAP 上对恢复初期的 IPv4 UDP 回包短暂定时发送。该选项默认关闭，可与 MultiFD 独立配置。启用前在每个候选节点安装下列文件。节点需有 Python 3、nftables、支持 libbpf 的 tc、内核 IFB、fq、clsact 和支持 `bpf_skb_set_tstamp` 的 TC BPF。迁移端的 libvirt/QEMU 还须支持 `--available-switchover-bandwidth`。本次测得的丢包、乱序及 TCP 响应延迟见[双节点验收记录](acceptance/2026-12-04-udp-recovery.md)。
+控制端设置 `OPENKVM_OVN_UDP_RECOVERY=true` 并重启后，受保护的 OVN 热迁移会提前订阅源 QEMU 的切换阶段，并在目标 TAP 上对恢复初期的 IPv4 UDP 回包短暂定时发送。该选项默认关闭，可与 MultiFD 独立配置。启用前在每个候选节点安装下列文件。节点需有 Python 3、nftables、支持 libbpf 的 tc、内核 IFB、fq、clsact 和支持 `bpf_skb_set_tstamp` 的 TC BPF。迁移端的 libvirt/QEMU 还须支持 `--available-switchover-bandwidth`。该选项的热迁移逐包实测数据保存在本地验收归档中（未纳入 Git 仓库）。
 
 ```sh
 # 从仓库根目录在 Linux 上构建 BPF 对象，需要支持 BPF 的 clang 和 Linux UAPI 头文件
@@ -421,7 +422,7 @@ sudo install -m 644 dist/udp-recovery/rx-stop.bpf.o /usr/local/lib/openkvm/udp-r
 
 控制端恢复后会继续核对同一任务。目标已接管时会完成归属切换，源端完好且传输失败时会回滚。两端同时运行、主机不可达或状态无法判定时，记录保持待处理，`migration.message` 给出原因。此时启停和删除会返回 409。恢复连通性后后台自动复核；若外部管理工具导致两端都在运行，需要运维人员先确认共享磁盘的写入方并处理冲突。
 
-热迁移使用 libvirt 托管直连模式。控制端需要能认证两个 libvirt 端点，源宿主机还需要能够解析并连接目标宿主机的迁移地址与端口。SSH 管理连接和 QEMU 内存传输使用不同通道，请为迁移流量配置可信专网或 libvirt 原生迁移 TLS。当前 VM 使用 `host-passthrough` CPU，两端的 CPU、机器类型和 QEMU/libvirt 版本需兼容。新建磁盘定义使用 `cache="none"`，已有 VM 的实际缓存模式由 libvirt 进行迁移安全检查。节点本地 NAT 的租约和连接状态各自独立，保持来宾网络会话需要部署环境提供相应的网络连续性。
+热迁移使用 libvirt 托管直连模式。控制端需要能认证两个 libvirt 端点，源宿主机还需要能够解析并连接目标宿主机的迁移地址与端口。若各宿主机使用了不可路由或相同的 `hostname`，应在各节点的 `/etc/libvirt/qemu.conf` 中显式设置 `migration_host = "<本节点集群互通IP>"`；若某台 KVM 节点同时作为 NFS 服务端直接导出本地目录，还需在该节点的 `/etc/libvirt/qemu.conf` 中配置 `shared_filesystems = [ "/var/lib/openkvm-native/objects" ]`（按实际 `objects` 路径填写）并重启 `libvirtd`。SSH 管理连接和 QEMU 内存传输使用不同通道，请为迁移流量配置可信专网或 libvirt 原生迁移 TLS。虚拟机默认使用 `host-passthrough` CPU；若集群包含不同代际 CPU（例如 Zen 4 与 Zen 1），可在控制端配置 `cpu_model`（如 `"EPYC"`）或 `OPENKVM_CPU_MODEL=EPYC` 统一使用兼容基线模型，从而支持任意方向热迁移。新建磁盘定义使用 `cache="none"`，已有 VM 的实际缓存模式由 libvirt 进行迁移安全检查。节点本地 NAT 的租约和连接状态各自独立，保持来宾网络会话需要部署环境提供相应的网络连续性。
 
 ## 验证
 

@@ -11,6 +11,12 @@ export interface LoginResponse {
   user: User
 }
 
+// POST /v1/projects/{project}/images/{id}/download-tickets
+export interface DownloadTicket {
+  url: string
+  expires_at: string
+}
+
 export interface HealthResponse {
   status: string
 }

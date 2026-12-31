@@ -29,6 +29,7 @@ type config struct {
 	listen                string
 	certFile              string
 	keyFile               string
+	cpuModel              string
 }
 
 func loadConfig(path string) (config, error) {
@@ -61,6 +62,10 @@ func loadConfig(path string) (config, error) {
 		return config{}, err
 	}
 	cfg.udpRecovery, err = boolSetting(file.OVNUDPRecovery, "OPENKVM_OVN_UDP_RECOVERY")
+	if err != nil {
+		return config{}, err
+	}
+	cfg.cpuModel, err = libvirt.ParseCPUModel(setting(file.CPUModel, "OPENKVM_CPU_MODEL", ""))
 	if err != nil {
 		return config{}, err
 	}

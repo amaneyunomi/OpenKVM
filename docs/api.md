@@ -105,6 +105,8 @@ api "$P/servers/$VM_ID" | jq '{id,status,operation,error,node_id,port}'
 | --- | --- |
 | `PUT P/images/{id}/data` | 以 `application/octet-stream` 提交已登记格式的完整文件。`200` 返回就绪镜像及 `sha256`。格式校验失败返回 `400`，回到 `awaiting_upload` 后可用相同格式和长度重传 |
 | `GET P/images/{id}/data` | `200` 原始字节，`ETag` 为镜像 SHA-256，附件名为 `{id}.{格式}`。支持 Range 分段下载，镜像须就绪 |
+| `POST P/images/{id}/download-tickets` | 无请求体 → `201` `{"url":"/v1/image-downloads/<票据>","expires_at":"…"}`。镜像须就绪，否则 `409`。票据供浏览器原生下载使用，避免把大文件读入页面内存 |
+| `GET /v1/image-downloads/{ticket}` | 无需 `Authorization`。`200`/`206` 返回与 `GET P/images/{id}/data` 相同的字节、`ETag` 和 Range 支持，附件名为 `{镜像名}.{格式}`（非 ASCII 名称按 RFC 5987 编码）。票据 60 秒内可重复使用（便于断点续传），过期或无效返回 `404` |
 | `GET P/servers/{id}/console` | 同源 WebSocket 升级，成功返回 `101`，以二进制帧双向传输 RFB。虚拟机须就绪且正在运行 |
 | `POST P/servers/{id}/actions/enable-console` | 为已关机的旧实例启用图形控制台，无请求体，成功返回 `202` 空响应。已有 OpenKVM 控制台时可重复调用 |
 | `DELETE P/servers/{id}/installation-media` | 关机后弹出 ISO，无请求体。`202` 返回虚拟机，轮询至 `ready` 后 `spec.image_id` 与 `spec.image_format` 省略，种子盘保留。运行中或没有安装 ISO 时返回 `409` |
@@ -118,6 +120,8 @@ api "$P/servers/$VM_ID" | jq '{id,status,operation,error,node_id,port}'
 
 创建虚拟机时仅传镜像 ID，服务端从镜像派生格式。已就绪的 QCOW2、VHDX、VMDK 镜像在 `spec.virtual_size_bytes` 中返回磁盘虚拟容量，系统盘至少需要这么大。RAW 使用文件长度。ISO 安装创建空系统盘，由用户根据来宾系统需求指定容量。就绪镜像的 `spec.size_bytes` 均为可下载文件的实际字节数。上传镜像按文件长度计入配额，系统盘快照按源盘容量预留。
 
+管理台下载镜像时先用登录令牌申请下载票据，再把返回的 `url` 交给浏览器原生下载，文件直接流式写入磁盘。票据是 32 字节随机值，控制端只在内存中保存其摘要及所属会话、项目、镜像和 SHA-256，控制端重启后全部失效。每次请求都会重新校验会话、项目成员资格和镜像状态：注销、改密或禁用用户后返回 `401`，移出项目或删除镜像后返回 `404`，镜像内容变化返回 `409`。票据会出现在浏览器下载记录和反向代理访问日志的路径中，有效期只有 60 秒；已开始的传输不受过期影响。脚本和命令行客户端可继续携带 `Authorization` 调用 `GET P/images/{id}/data`。
+
 浏览器连接控制台时在 `Sec-WebSocket-Protocol` 中提供 `binary, openkvm.<登录令牌>`。服务端选中 `binary`，令牌只随握手头发送。客户端应使用管理台同源地址，HTTP 对应 `ws`，HTTPS 对应 `wss`。会话无效返回 `401`，项目或虚拟机不可见返回 `404`，本机虚拟机未运行或控制台不可用返回 `409`。会话撤销、项目权限或节点归属变化会关闭连接。[镜像安装与代理配置](images.md)
 
 快照排队或转换中，可以对**镜像 ID** 发 DELETE。接口返回 `202`，`operation` 为 `cancel_snapshot`。已开始的转换退出并清理产物后，镜像查询返回 `404`。这段时间源虚拟机仍受保护，其他虚拟机可以独立操作。
@@ -126,7 +130,7 @@ api "$P/servers/$VM_ID" | jq '{id,status,operation,error,node_id,port}'
 
 冷迁移要求源端已关机，热迁移要求持久虚拟机正在运行且没有进行中的 libvirt 作业。目标须有足够 vCPU、内存和相同绝对路径的共享存储。OVN 迁移会核对所有已注册节点的 system-id，包括暂停调度的节点。目的标识重复返回 `409`，无法可靠探测返回 `503`。任务派发前再次发现冲突则回滚。`migration.stage` 依次可能出现 `queued`、`transferring`、`committing`，最终为 `succeeded` 或 `rolled_back`。归属未确认期间保留两端预留并继续核验。成功后 `node_id` 更新，OVN 端口沿用原 IP、MAC、安全组与浮动 IP 绑定。
 
-OVN 热迁移的 `migration.udp_guard=true` 表示 worker 已持久化目标 TAP 的 UDP 切换规则清理责任。启用恢复期 UDP 优化时，还会返回 `migration.udp_recovery=true`，用于在控制端重启后继续核验并清理该次迁移的目标队列和过滤器。两个字段均由服务端设置，核实唯一归属、完成清理并提交或回滚后省略。目标预检或队列准备失败时，worker 会在发布双端绑定前终止迁移。[热迁移 UDP 与 TCP 实测](acceptance/2026-12-04-udp-recovery.md)
+OVN 热迁移的 `migration.udp_guard=true` 表示 worker 已持久化目标 TAP 的 UDP 切换规则清理责任。启用恢复期 UDP 优化时，还会返回 `migration.udp_recovery=true`，用于在控制端重启后继续核验并清理该次迁移的目标队列和过滤器。两个字段均由服务端设置，核实唯一归属、完成清理并提交或回滚后省略。目标预检或队列准备失败时，worker 会在发布双端绑定前终止迁移。
 
 ## 安全组和浮动 IPv4
 

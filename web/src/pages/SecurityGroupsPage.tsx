@@ -1,6 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Edit3, Plus, RefreshCw, RotateCcw, Shield, Trash2 } from 'lucide-react'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Grid,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import ReplayIcon from '@mui/icons-material/Replay'
+import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined'
 import { api } from '../api/endpoints'
 import { ApiError, formatApiError } from '../api/client'
 import type {
@@ -15,6 +39,7 @@ import { useScopedQuery } from '../hooks/useScopedQuery'
 import { ResourceStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBanner, LoadingState } from '../components/EmptyState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { formatTime } from '../utils/format'
 
 interface EditableRule {
@@ -49,9 +74,13 @@ function serializeRules(rows: EditableRule[]): SecurityRule[] {
       const pMax = row.port_max.trim() ? Number(row.port_max) : undefined
       if (pMin !== undefined || pMax !== undefined) {
         if (
-          pMin === undefined || pMax === undefined ||
-          !Number.isInteger(pMin) || !Number.isInteger(pMax) ||
-          pMin < 1 || pMax > 65535 || pMin > pMax
+          pMin === undefined ||
+          pMax === undefined ||
+          !Number.isInteger(pMin) ||
+          !Number.isInteger(pMax) ||
+          pMin < 1 ||
+          pMax > 65535 ||
+          pMin > pMax
         ) {
           throw new Error('起止端口须同时填写或同时留空，范围为 1–65535，起始端口不能大于结束端口。')
         }
@@ -211,47 +240,44 @@ export function SecurityGroupsPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>OVN 安全组</h1>
-          <p className="text-muted">
-            规则放行新 IPv4 连接（已获准连接的应答流量与 ARP/DHCP 自动放行）。编辑规则将整体替换现有列表。
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void reload()}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>刷新</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setName('')
-              setRulesDraft([
-                {
-                  direction: 'ingress',
-                  protocol: 'tcp',
-                  remote_cidr: '',
-                  port_min: '22',
-                  port_max: '22',
-                },
-              ])
-              setFormError(null)
-              setCreateOpen(true)
-            }}
-          >
-            <Plus size={15} />
-            <span>创建安全组</span>
-          </button>
-        </div>
-      </div>
+    <Box>
+      <PageHeader
+        title="OVN 安全组"
+        subtitle="规则放行新 IPv4 连接（已获准连接的应答流量与 ARP/DHCP 自动放行）。编辑规则将整体替换现有列表。"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<RefreshIcon className={loading ? 'spin' : ''} />}
+              onClick={() => void reload()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setName('')
+                setRulesDraft([
+                  {
+                    direction: 'ingress',
+                    protocol: 'tcp',
+                    remote_cidr: '',
+                    port_min: '22',
+                    port_max: '22',
+                  },
+                ])
+                setFormError(null)
+                setCreateOpen(true)
+              }}
+            >
+              创建安全组
+            </Button>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onRetry={() => void reload()} />
 
@@ -263,129 +289,143 @@ export function SecurityGroupsPage() {
           description="创建安全组后可绑定到 OVN 虚拟机，控制入站与出站新连接。"
         />
       ) : (
-        <div className="card-stack">
+        <Stack spacing={2}>
           {groups.map((sg) => (
-            <div key={sg.id} className="card">
-              <div className="card-header">
-                <div className="card-title-row">
-                  <Shield size={18} />
-                  <h3>{sg.name}</h3>
-                  <code className="mono-id">{sg.id}</code>
-                  <ResourceStatusBadge status={sg.status} operation={sg.operation} />
-                </div>
-                <div className="row-actions">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    disabled={sg.status !== 'ready'}
-                    onClick={() => {
-                      setEditTarget(sg)
-                      setRulesDraft(toEditable(sg.spec.rules ?? []))
-                      setFormError(null)
-                    }}
-                  >
-                    <Edit3 size={14} />
-                    <span>编辑规则</span>
-                  </button>
-                  {sg.status === 'error' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-warning"
-                      disabled={busyId === sg.id}
-                      onClick={() => void handleRetry(sg)}
+            <Card key={sg.id}>
+              <CardContent>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1.5}
+                  sx={{ justifyContent: "space-between", alignItems: { xs: 'flex-start', sm: 'center' }, mb: 1.5 }}
+                >
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+                    <SecurityOutlinedIcon fontSize="small" color="primary" />
+                    <Typography variant="h3" component="h3">
+                      {sg.name}
+                    </Typography>
+                    <code className="mono-id">{sg.id}</code>
+                    <ResourceStatusBadge status={sg.status} operation={sg.operation} />
+                  </Stack>
+                  <Stack direction="row" spacing={0.75}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="secondary"
+                      startIcon={<EditOutlinedIcon fontSize="small" />}
+                      disabled={sg.status !== 'ready'}
+                      onClick={() => {
+                        setEditTarget(sg)
+                        setRulesDraft(toEditable(sg.spec.rules ?? []))
+                        setFormError(null)
+                      }}
                     >
-                      <RotateCcw size={14} />
-                      <span>重试</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger-outline"
-                    disabled={busyId === sg.id}
-                    onClick={() => void handleDelete(sg)}
-                  >
-                    <Trash2 size={14} />
-                    <span>删除</span>
-                  </button>
-                </div>
-              </div>
+                      编辑规则
+                    </Button>
+                    {sg.status === 'error' && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="warning"
+                        startIcon={<ReplayIcon fontSize="small" />}
+                        disabled={busyId === sg.id}
+                        onClick={() => void handleRetry(sg)}
+                      >
+                        重试
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteOutlineIcon fontSize="small" />}
+                      disabled={busyId === sg.id}
+                      onClick={() => void handleDelete(sg)}
+                    >
+                      删除
+                    </Button>
+                  </Stack>
+                </Stack>
 
-              {sg.error && <div className="inline-error">{sg.error}</div>}
+                {sg.error && (
+                  <Alert severity="error" sx={{ mb: 1.5 }}>
+                    {sg.error}
+                  </Alert>
+                )}
 
-              {(sg.spec.rules ?? []).length === 0 ? (
-                <p className="text-muted">
-                  规则列表为空（绑定空规则组将阻止除 ARP/DHCP 外的普通新连接）。创建于{' '}
-                  {formatTime(sg.created_at)}
-                </p>
-              ) : (
-                <table className="data-table compact">
-                  <thead>
-                    <tr>
-                      <th>方向</th>
-                      <th>协议</th>
-                      <th>远端 CIDR</th>
-                      <th>目标端口范围</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(sg.spec.rules ?? []).map((rule, idx) => (
-                      <tr key={idx}>
-                        <td>{rule.direction === 'ingress' ? '入站 (ingress)' : '出站 (egress)'}</td>
-                        <td>
-                          <code>{rule.protocol.toUpperCase()}</code>
-                        </td>
-                        <td>
-                          <code className="mono-id">{rule.remote_cidr || '任意 IPv4'}</code>
-                        </td>
-                        <td>
-                          {rule.port_min && rule.port_max
-                            ? rule.port_min === rule.port_max
-                              ? rule.port_min
-                              : `${rule.port_min}–${rule.port_max}`
-                            : '全部'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+                {(sg.spec.rules ?? []).length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    规则列表为空（绑定空规则组将阻止除 ARP/DHCP 外的普通新连接）。创建于{' '}
+                    {formatTime(sg.created_at)}
+                  </Typography>
+                ) : (
+                  <TableContainer component={Paper} variant="outlined">
+                    <Table size="small" sx={{ minWidth: 520 }}>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>方向</TableCell>
+                          <TableCell>协议</TableCell>
+                          <TableCell>远端 CIDR</TableCell>
+                          <TableCell>目标端口范围</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {(sg.spec.rules ?? []).map((rule, idx) => (
+                          <TableRow key={idx} hover>
+                            <TableCell>
+                              {rule.direction === 'ingress' ? '入站 (ingress)' : '出站 (egress)'}
+                            </TableCell>
+                            <TableCell>
+                              <code>{rule.protocol.toUpperCase()}</code>
+                            </TableCell>
+                            <TableCell>
+                              <code className="mono-id">{rule.remote_cidr || '任意 IPv4'}</code>
+                            </TableCell>
+                            <TableCell>
+                              {rule.port_min && rule.port_max
+                                ? rule.port_min === rule.port_max
+                                  ? rule.port_min
+                                  : `${rule.port_min}–${rule.port_max}`
+                                : '全部'}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </CardContent>
+            </Card>
           ))}
-        </div>
+        </Stack>
       )}
 
       <Modal open={createOpen} title="创建安全组" onClose={() => setCreateOpen(false)} wide>
-        <form onSubmit={handleCreate} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="sg-name">安全组名称</label>
-            <input
+        <Box component="form" onSubmit={handleCreate}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <TextField
               id="sg-name"
-              type="text"
+              label="安全组名称"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如 web-tier"
               required
             />
-          </div>
-          <RulesEditor rows={rulesDraft} onChange={setRulesDraft} />
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '提交中…' : '创建安全组'}
-            </button>
-          </div>
-        </form>
+            <RulesEditor rows={rulesDraft} onChange={setRulesDraft} />
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '提交中…' : '创建安全组'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
 
       <Modal
@@ -394,28 +434,26 @@ export function SecurityGroupsPage() {
         onClose={() => setEditTarget(null)}
         wide
       >
-        <form onSubmit={handleReplaceRules} className="stack-form">
-          {formError && (
-            <div className="alert-banner alert-danger" role="alert">
-              <div>{formError}</div>
-            </div>
-          )}
-          <RulesEditor rows={rulesDraft} onChange={setRulesDraft} />
-          <div className="modal-actions-end">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setEditTarget(null)}
-            >
-              取消
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? '提交中…' : '保存并整体替换规则'}
-            </button>
-          </div>
-        </form>
+        <Box component="form" onSubmit={handleReplaceRules}>
+          <Stack spacing={2}>
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
+            <RulesEditor rows={rulesDraft} onChange={setRulesDraft} />
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }} spacing={1}>
+              <Button variant="outlined" color="secondary" onClick={() => setEditTarget(null)}>
+                取消
+              </Button>
+              <Button type="submit" variant="contained" disabled={submitting}>
+                {submitting ? '提交中…' : '保存并整体替换规则'}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Modal>
-    </div>
+    </Box>
   )
 }
 
@@ -427,12 +465,16 @@ function RulesEditor({
   onChange: React.Dispatch<React.SetStateAction<EditableRule[]>>
 }) {
   return (
-    <div className="rules-editor">
-      <div className="rules-editor-header">
-        <strong>放行规则 ({rows.length})</strong>
-        <button
-          type="button"
-          className="btn btn-xs btn-secondary"
+    <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+          放行规则 ({rows.length})
+        </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          color="secondary"
+          startIcon={<AddIcon fontSize="small" />}
           onClick={() =>
             onChange((prev) => [
               ...prev,
@@ -446,121 +488,145 @@ function RulesEditor({
             ])
           }
         >
-          <Plus size={12} />
-          <span>添加规则</span>
-        </button>
-      </div>
+          添加规则
+        </Button>
+      </Stack>
 
       {rows.length === 0 ? (
-        <p className="text-muted">空列表将清空所有业务放行规则。</p>
+        <Typography variant="body2" color="text.secondary">
+          空列表将清空所有业务放行规则。
+        </Typography>
       ) : (
-        <div className="rules-rows">
+        <Stack spacing={1.25}>
           {rows.map((row, i) => {
             const portsAllowed = row.protocol === 'tcp' || row.protocol === 'udp'
             return (
-              <div key={i} className="rule-row">
-                <select
-                  aria-label={`规则 ${i + 1} 方向`}
-                  value={row.direction}
-                  onChange={(e) =>
-                    onChange((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i
-                          ? { ...r, direction: e.target.value as SecurityDirection }
-                          : r,
-                      ),
-                    )
-                  }
-                >
-                  <option value="ingress">ingress (入站)</option>
-                  <option value="egress">egress (出站)</option>
-                </select>
-                <select
-                  aria-label={`规则 ${i + 1} 协议`}
-                  value={row.protocol}
-                  onChange={(e) =>
-                    onChange((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i
-                          ? {
-                              ...r,
-                              protocol: e.target.value as SecurityProtocol,
-                              port_min:
-                                e.target.value === 'tcp' || e.target.value === 'udp'
-                                  ? r.port_min
-                                  : '',
-                              port_max:
-                                e.target.value === 'tcp' || e.target.value === 'udp'
-                                  ? r.port_max
-                                  : '',
-                            }
-                          : r,
-                      ),
-                    )
-                  }
-                >
-                  <option value="tcp">tcp</option>
-                  <option value="udp">udp</option>
-                  <option value="icmp">icmp</option>
-                  <option value="any">any</option>
-                </select>
-                <input
-                  type="text"
-                  aria-label={`规则 ${i + 1} 远端 CIDR`}
-                  placeholder="远端 CIDR (可空)"
-                  value={row.remote_cidr}
-                  onChange={(e) =>
-                    onChange((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i ? { ...r, remote_cidr: e.target.value } : r,
-                      ),
-                    )
-                  }
-                />
-                <input
-                  type="number"
-                  aria-label={`规则 ${i + 1} 起始端口`}
-                  placeholder="起始端口"
-                  min={1}
-                  max={65535}
-                  disabled={!portsAllowed}
-                  value={row.port_min}
-                  onChange={(e) =>
-                    onChange((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i ? { ...r, port_min: e.target.value } : r,
-                      ),
-                    )
-                  }
-                />
-                <input
-                  type="number"
-                  aria-label={`规则 ${i + 1} 结束端口`}
-                  placeholder="结束端口"
-                  min={1}
-                  max={65535}
-                  disabled={!portsAllowed}
-                  value={row.port_max}
-                  onChange={(e) =>
-                    onChange((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i ? { ...r, port_max: e.target.value } : r,
-                      ),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="btn btn-xs btn-danger-outline"
-                  onClick={() => onChange((prev) => prev.filter((_, idx) => idx !== i))}
-                >
-                  移除
-                </button>
-              </div>
+              <Grid key={i} container spacing={1} sx={{ alignItems: "center" }}>
+                <Grid size={{ xs: 6, sm: 2.2 }}>
+                  <TextField
+                    select
+                    value={row.direction}
+                    slotProps={{
+                      select: {
+                        inputProps: { 'aria-label': `规则 ${i + 1} 方向` },
+                      },
+                    }}
+                    onChange={(e) =>
+                      onChange((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i
+                            ? { ...r, direction: e.target.value as SecurityDirection }
+                            : r,
+                        ),
+                      )
+                    }
+                  >
+                    <MenuItem value="ingress">ingress (入站)</MenuItem>
+                    <MenuItem value="egress">egress (出站)</MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid size={{ xs: 6, sm: 1.8 }}>
+                  <TextField
+                    select
+                    value={row.protocol}
+                    slotProps={{
+                      select: {
+                        inputProps: { 'aria-label': `规则 ${i + 1} 协议` },
+                      },
+                    }}
+                    onChange={(e) =>
+                      onChange((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i
+                            ? {
+                                ...r,
+                                protocol: e.target.value as SecurityProtocol,
+                                port_min:
+                                  e.target.value === 'tcp' || e.target.value === 'udp'
+                                    ? r.port_min
+                                    : '',
+                                port_max:
+                                  e.target.value === 'tcp' || e.target.value === 'udp'
+                                    ? r.port_max
+                                    : '',
+                              }
+                            : r,
+                        ),
+                      )
+                    }
+                  >
+                    <MenuItem value="tcp">tcp</MenuItem>
+                    <MenuItem value="udp">udp</MenuItem>
+                    <MenuItem value="icmp">icmp</MenuItem>
+                    <MenuItem value="any">any</MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid size={{ xs: 12, sm: 3 }}>
+                  <TextField
+                    placeholder="远端 CIDR (可空)"
+                    value={row.remote_cidr}
+                    slotProps={{ htmlInput: { 'aria-label': `规则 ${i + 1} 远端 CIDR` } }}
+                    onChange={(e) =>
+                      onChange((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i ? { ...r, remote_cidr: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                </Grid>
+                <Grid size={{ xs: 5, sm: 1.9 }}>
+                  <TextField
+                    type="number"
+                    placeholder="起始端口"
+                    disabled={!portsAllowed}
+                    value={row.port_min}
+                    slotProps={{
+                      htmlInput: { 'aria-label': `规则 ${i + 1} 起始端口`, min: 1, max: 65535 },
+                    }}
+                    onChange={(e) =>
+                      onChange((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i ? { ...r, port_min: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                </Grid>
+                <Grid size={{ xs: 5, sm: 1.9 }}>
+                  <TextField
+                    type="number"
+                    placeholder="结束端口"
+                    disabled={!portsAllowed}
+                    value={row.port_max}
+                    slotProps={{
+                      htmlInput: { 'aria-label': `规则 ${i + 1} 结束端口`, min: 1, max: 65535 },
+                    }}
+                    onChange={(e) =>
+                      onChange((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i ? { ...r, port_max: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                </Grid>
+                <Grid size={{ xs: 2, sm: 1.2 }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    fullWidth
+                    onClick={() => onChange((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    移除
+                  </Button>
+                </Grid>
+              </Grid>
             )
           })}
-        </div>
+        </Stack>
       )}
-    </div>
+    </Paper>
   )
 }
